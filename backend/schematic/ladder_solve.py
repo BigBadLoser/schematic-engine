@@ -1621,9 +1621,9 @@ def _solve(plan, symbols, nets, gap_mm, pitch_mm, diagnose, anchors=None, learne
     top, bottom = extrema([y[ref] * _GRID + _mm(geoms[ref].box[i])
                            for ref in refs for i in (1, 3)], "extent y")
 
-    # Groups of parts that no wire net joins are held together by power nets alone, which carry no wire: nothing but the
-    # weak extent term would pull them in. Each power net pulls the groups it joins together (the half-perimeter of one
-    # part per group), at a fifth of a wire's weight so that it never outweighs signal wiring.
+    # A part that no wire net joins to any other is held to the sheet by power nets alone, which carry no wire: nothing but
+    # the weak extent term pulls it in. Each power net that joins such a part pulls it and the other groups together (the
+    # half-perimeter of one part per group), at a fifth of a wire's weight so that it never outweighs signal wiring.
     parent = {ref: ref for ref in refs}
 
     def find(ref):
@@ -1637,6 +1637,9 @@ def _solve(plan, symbols, nets, gap_mm, pitch_mm, diagnose, anchors=None, learne
             members = sorted({r for r, _ in eps if r in parent})
             for other in members[1:]:
                 parent[find(other)] = find(members[0])
+    size = {}
+    for ref in parent:
+        size[find(ref)] = size.get(find(ref), 0) + 1
     power_pull = []
     for name, (net, eps) in sorted(net_map.items()):
         if net.style != "power":
@@ -1644,7 +1647,7 @@ def _solve(plan, symbols, nets, gap_mm, pitch_mm, diagnose, anchors=None, learne
         heads = {}
         for r in sorted({r for r, _ in eps if r in parent}):
             heads.setdefault(find(r), r)
-        if len(heads) < 2:
+        if not any(size[k] == 1 for k in heads) or len(heads) < 2:
             continue
         reps = [heads[k] for k in sorted(heads)]
         for axis, vars_ in (("x", x), ("y", y)):
