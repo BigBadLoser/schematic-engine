@@ -62,7 +62,7 @@ _VERIFY_PRUNE = False       # test every exclusion left out against every placem
 _PRUNE = False              # exclusions between things the plan keeps apart in height are not written (sound; off: it did not help, see 4b)
 _STOP_WIRE = False          # the first search ends at _WIRE_SHARE once it holds a placement (off: it did not help, see 4b)
 _WIRE_WEIGHT, _EXTENT_WEIGHT, _WARM_EXTENT_WEIGHT = 25, 2, 25   # extent: the checker's 0.08 mm of wire per mm; dearer at first
-_POWER_PULL_WEIGHT = 5      # per mm of the half-perimeter of the groups a power net joins: 0.2 mm of wire per mm, a fifth of a wire's pull
+_POWER_PULL_WEIGHT = 1      # per mm of the half-perimeter of the groups a power net joins: 0.04 mm of wire per mm, a twenty-fifth of a wire's pull
 _GRID = round(GRID_MM * _SCALE)
 
 
@@ -1623,7 +1623,7 @@ def _solve(plan, symbols, nets, gap_mm, pitch_mm, diagnose, anchors=None, learne
 
     # A part that no wire net joins to any other is held to the sheet by power nets alone, which carry no wire: nothing but
     # the weak extent term pulls it in. Each power net that joins such a part pulls it and the other groups together (the
-    # half-perimeter of one part per group), at a fifth of a wire's weight so that it never outweighs signal wiring.
+    # half-perimeter of one part per group), at a twenty-fifth of a wire's weight so that it never outweighs signal wiring.
     parent = {ref: ref for ref in refs}
 
     def find(ref):
