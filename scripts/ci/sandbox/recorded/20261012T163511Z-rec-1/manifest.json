@@ -1,0 +1,82 @@
+{
+  "label": "rec-1",
+  "started": "20261012T163511Z",
+  "profile": "auto",
+  "fixtures": [
+    "demo_buck",
+    "demo_lm317",
+    "demo_opamp",
+    "demo_ampac"
+  ],
+  "git": {
+    "head": "80a8f17e4130ca46a900669ca66bf44bd513ab5a",
+    "dirty": false
+  },
+  "snapshot": {
+    "files": 180,
+    "tree_sha256": "742e4ce02d3875b0be699cac5761c563313a338975910503f450277ec7afd724"
+  },
+  "overlays": [
+    {
+      "name": "e11_placement_inputs",
+      "files": [
+        "scripts/schematic_scratch_workflows.py"
+      ],
+      "patch_sha256": "42f88dadf81cb33efd487efec8fb74169578ea9891dd7de787d6563faf3b2722"
+    }
+  ],
+  "extra_env": {
+    "KICAD_AI_MCP_TIMEOUT_SECONDS": "120"
+  },
+  "jobs": 4,
+  "tools": {
+    "python": "3.13.5",
+    "kicad-mcp-pro": "4.0.1",
+    "ortools": "9.12.4544",
+    "node": "v22.17.0",
+    "npm": "11.6.2",
+    "kicad-cli": "10.0.4"
+  },
+  "results": [
+    {
+      "fixture": "demo_buck",
+      "returncode": 0,
+      "seconds": 407.1,
+      "artifact": "C:\\Users\\Trey\\Documents\\Code\\scripts\\ci\\sandbox\\.work\\runs\\20261012T163511Z-rec-1\\artifacts\\schematic-engine-demo_buck",
+      "log": "C:\\Users\\Trey\\Documents\\Code\\scripts\\ci\\sandbox\\.work\\runs\\20261012T163511Z-rec-1\\logs\\demo_buck.log",
+      "cosmetic_score": 39.0,
+      "netlist": "PASS",
+      "selected_profile": "compact"
+    },
+    {
+      "fixture": "demo_lm317",
+      "returncode": 0,
+      "seconds": 650.5,
+      "artifact": "C:\\Users\\Trey\\Documents\\Code\\scripts\\ci\\sandbox\\.work\\runs\\20261012T163511Z-rec-1\\artifacts\\schematic-engine-demo_lm317",
+      "log": "C:\\Users\\Trey\\Documents\\Code\\scripts\\ci\\sandbox\\.work\\runs\\20261012T163511Z-rec-1\\logs\\demo_lm317.log",
+      "cosmetic_score": 35.0,
+      "netlist": "PASS",
+      "selected_profile": "compact"
+    },
+    {
+      "fixture": "demo_opamp",
+      "returncode": 0,
+      "seconds": 1104.8,
+      "artifact": "C:\\Users\\Trey\\Documents\\Code\\scripts\\ci\\sandbox\\.work\\runs\\20261012T163511Z-rec-1\\artifacts\\schematic-engine-demo_opamp",
+      "log": "C:\\Users\\Trey\\Documents\\Code\\scripts\\ci\\sandbox\\.work\\runs\\20261012T163511Z-rec-1\\logs\\demo_opamp.log",
+      "cosmetic_score": 26.0,
+      "netlist": "PASS",
+      "selected_profile": "compact"
+    },
+    {
+      "fixture": "demo_ampac",
+      "returncode": 0,
+      "seconds": 2197.0,
+      "artifact": "C:\\Users\\Trey\\Documents\\Code\\scripts\\ci\\sandbox\\.work\\runs\\20261012T163511Z-rec-1\\artifacts\\schematic-engine-demo_ampac",
+      "log": "C:\\Users\\Trey\\Documents\\Code\\scripts\\ci\\sandbox\\.work\\runs\\20261012T163511Z-rec-1\\logs\\demo_ampac.log",
+      "cosmetic_score": 32.0,
+      "netlist": "PASS",
+      "selected_profile": "compact"
+    }
+  ]
+}

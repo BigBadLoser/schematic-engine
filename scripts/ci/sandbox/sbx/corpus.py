@@ -306,7 +306,10 @@ def intent_from(circuit: demos.Circuit, entry: CorpusCircuit | None = None) -> S
 
 
 def sheet_file(entry: CorpusCircuit) -> Path:
-    return CORPUS_ROOT / entry.sheet
+    """The sheet in the corpus clone, or in the committed snapshot when the clone is not there (a fresh machine)."""
+    cloned = CORPUS_ROOT / entry.sheet
+    snapshot = env.CORPUS_SNAPSHOT / entry.sheet
+    return cloned if cloned.is_file() or not snapshot.is_file() else snapshot
 
 
 def build(entry: CorpusCircuit, cache: Path | None = None) -> Built:

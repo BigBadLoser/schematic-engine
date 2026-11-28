@@ -1,0 +1,544 @@
+{
+  "demo_buck": {
+    "wire_length_mm": 78.74,
+    "wire_length_raw_mm": 80.01,
+    "duplicate_wire_mm": 1.27,
+    "segments": 14,
+    "corners": 2,
+    "jogs": 0,
+    "nets": {
+      "wired": 5,
+      "symbolic": 0,
+      "partial": 1,
+      "unrouted": 0
+    },
+    "wired_length_mm": 50.8,
+    "wired_hpwl_mm": 50.8,
+    "excess_ratio": 1.0,
+    "stubs": {
+      "count": 4,
+      "length_mm": 22.86,
+      "per_pin_mm": 5.71,
+      "max_mm": 7.62
+    },
+    "crossings": 0,
+    "crossings_between_components": 0,
+    "t_contacts": 2,
+    "shorted_nets": [],
+    "body_hits": 0,
+    "body_hits_foreign": 0,
+    "body_overlaps": 0,
+    "passives": {
+      "count": 7,
+      "nn_center_min_mm": 9.672,
+      "nn_center_median_mm": 11.114,
+      "nn_gap_min_mm": 5.334,
+      "nn_gap_median_mm": 6.35
+    },
+    "router_clearance": {
+      "pins_with_direction": 17,
+      "trapped": 5,
+      "trapped_pins": [
+        "D101.2",
+        "Q1.1",
+        "R103.2",
+        "V101.1",
+        "V101.2"
+      ],
+      "min_outward_run_mm": 0.254,
+      "needed_run_mm": 4.445
+    },
+    "extent_width_mm": 39.37,
+    "extent_height_mm": 57.15,
+    "per_net": [
+      {
+        "net": "PWM_IN",
+        "mode": "wired",
+        "pins": 2,
+        "hpwl_mm": 3.81,
+        "length_mm": 3.81,
+        "excess": 1.0,
+        "corners": 0
+      },
+      {
+        "net": "PWM_OUT",
+        "mode": "wired",
+        "pins": 3,
+        "hpwl_mm": 11.43,
+        "length_mm": 11.43,
+        "excess": 1.0,
+        "corners": 0
+      },
+      {
+        "net": "VIN",
+        "mode": "wired",
+        "pins": 2,
+        "hpwl_mm": 16.51,
+        "length_mm": 16.51,
+        "excess": 1.0,
+        "corners": 1
+      },
+      {
+        "net": "VOUT",
+        "mode": "wired",
+        "pins": 3,
+        "hpwl_mm": 16.51,
+        "length_mm": 16.51,
+        "excess": 1.0,
+        "corners": 0
+      },
+      {
+        "net": "gg",
+        "mode": "wired",
+        "pins": 2,
+        "hpwl_mm": 2.54,
+        "length_mm": 2.54,
+        "excess": 1.0,
+        "corners": 0
+      },
+      {
+        "net": "GND",
+        "mode": "partial",
+        "pins": 6,
+        "hpwl_mm": 72.39
+      }
+    ],
+    "fixture": "demo_buck"
+  },
+  "demo_lm317": {
+    "wire_length_mm": 214.63,
+    "wire_length_raw_mm": 217.17,
+    "duplicate_wire_mm": 2.54,
+    "segments": 32,
+    "corners": 12,
+    "jogs": 3,
+    "nets": {
+      "wired": 8,
+      "symbolic": 0,
+      "partial": 1,
+      "unrouted": 0
+    },
+    "wired_length_mm": 176.53,
+    "wired_hpwl_mm": 163.83,
+    "excess_ratio": 1.08,
+    "stubs": {
+      "count": 6,
+      "length_mm": 33.02,
+      "per_pin_mm": 5.5,
+      "max_mm": 7.62
+    },
+    "crossings": 0,
+    "crossings_between_components": 0,
+    "t_contacts": 5,
+    "shorted_nets": [],
+    "body_hits": 0,
+    "body_hits_foreign": 0,
+    "body_overlaps": 0,
+    "passives": {
+      "count": 11,
+      "nn_center_min_mm": 6.35,
+      "nn_center_median_mm": 10.851,
+      "nn_gap_min_mm": 4.064,
+      "nn_gap_median_mm": 6.35
+    },
+    "router_clearance": {
+      "pins_with_direction": 33,
+      "trapped": 5,
+      "trapped_pins": [
+        "R2.1",
+        "R2.2",
+        "T1.2",
+        "T1.3",
+        "U1.3"
+      ],
+      "min_outward_run_mm": 0.254,
+      "needed_run_mm": 4.445
+    },
+    "extent_width_mm": 101.6,
+    "extent_height_mm": 43.18,
+    "per_net": [
+      {
+        "net": "adj",
+        "mode": "wired",
+        "pins": 5,
+        "hpwl_mm": 24.13,
+        "length_mm": 29.21,
+        "excess": 1.21,
+        "corners": 3
+      },
+      {
+        "net": "out",
+        "mode": "wired",
+        "pins": 6,
+        "hpwl_mm": 38.1,
+        "length_mm": 45.72,
+        "excess": 1.2,
+        "corners": 3
+      },
+      {
+        "net": "rect",
+        "mode": "wired",
+        "pins": 5,
+        "hpwl_mm": 44.45,
+        "length_mm": 44.45,
+        "excess": 1.0,
+        "corners": 3
+      },
+      {
+        "net": "GND",
+        "mode": "partial",
+        "pins": 8,
+        "hpwl_mm": 119.38
+      },
+      {
+        "net": "N_R2_1",
+        "mode": "wired",
+        "pins": 2,
+        "hpwl_mm": 3.81,
+        "length_mm": 3.81,
+        "excess": 1.0,
+        "corners": 0
+      },
+      {
+        "net": "N_T1_1",
+        "mode": "wired",
+        "pins": 2,
+        "hpwl_mm": 7.62,
+        "length_mm": 7.62,
+        "excess": 1.0,
+        "corners": 1
+      },
+      {
+        "net": "N_R3_1",
+        "mode": "wired",
+        "pins": 3,
+        "hpwl_mm": 10.16,
+        "length_mm": 10.16,
+        "excess": 1.0,
+        "corners": 0
+      },
+      {
+        "net": "N_D1_4",
+        "mode": "wired",
+        "pins": 2,
+        "hpwl_mm": 15.24,
+        "length_mm": 15.24,
+        "excess": 1.0,
+        "corners": 0
+      },
+      {
+        "net": "N_D1_3",
+        "mode": "wired",
+        "pins": 2,
+        "hpwl_mm": 20.32,
+        "length_mm": 20.32,
+        "excess": 1.0,
+        "corners": 1
+      }
+    ],
+    "fixture": "demo_lm317"
+  },
+  "demo_opamp": {
+    "wire_length_mm": 190.5,
+    "wire_length_raw_mm": 191.77,
+    "duplicate_wire_mm": 1.27,
+    "segments": 30,
+    "corners": 7,
+    "jogs": 0,
+    "nets": {
+      "wired": 7,
+      "symbolic": 0,
+      "partial": 3,
+      "unrouted": 0
+    },
+    "wired_length_mm": 119.38,
+    "wired_hpwl_mm": 115.57,
+    "excess_ratio": 1.03,
+    "stubs": {
+      "count": 10,
+      "length_mm": 53.34,
+      "per_pin_mm": 5.33,
+      "max_mm": 7.62
+    },
+    "crossings": 0,
+    "crossings_between_components": 0,
+    "t_contacts": 3,
+    "shorted_nets": [],
+    "body_hits": 0,
+    "body_hits_foreign": 0,
+    "body_overlaps": 0,
+    "passives": {
+      "count": 12,
+      "nn_center_min_mm": 9.672,
+      "nn_center_median_mm": 11.317,
+      "nn_gap_min_mm": 4.318,
+      "nn_gap_median_mm": 6.35
+    },
+    "router_clearance": {
+      "pins_with_direction": 32,
+      "trapped": 6,
+      "trapped_pins": [
+        "C2.2",
+        "R1.2",
+        "R3.2",
+        "R4.1",
+        "U1.1",
+        "V1.2"
+      ],
+      "min_outward_run_mm": 0.254,
+      "needed_run_mm": 4.445
+    },
+    "extent_width_mm": 53.34,
+    "extent_height_mm": 93.98,
+    "per_net": [
+      {
+        "net": "+5V",
+        "mode": "partial",
+        "pins": 5,
+        "hpwl_mm": 93.98
+      },
+      {
+        "net": "-5V",
+        "mode": "partial",
+        "pins": 3,
+        "hpwl_mm": 22.86
+      },
+      {
+        "net": "in",
+        "mode": "wired",
+        "pins": 3,
+        "hpwl_mm": 21.59,
+        "length_mm": 21.59,
+        "excess": 1.0,
+        "corners": 0
+      },
+      {
+        "net": "out",
+        "mode": "wired",
+        "pins": 2,
+        "hpwl_mm": 16.51,
+        "length_mm": 16.51,
+        "excess": 1.0,
+        "corners": 0
+      },
+      {
+        "net": "outb",
+        "mode": "wired",
+        "pins": 2,
+        "hpwl_mm": 5.08,
+        "length_mm": 5.08,
+        "excess": 1.0,
+        "corners": 0
+      },
+      {
+        "net": "GND",
+        "mode": "partial",
+        "pins": 8,
+        "hpwl_mm": 121.92
+      },
+      {
+        "net": "N_C1_2",
+        "mode": "wired",
+        "pins": 4,
+        "hpwl_mm": 34.29,
+        "length_mm": 36.83,
+        "excess": 1.07,
+        "corners": 3
+      },
+      {
+        "net": "N_C2_1",
+        "mode": "wired",
+        "pins": 3,
+        "hpwl_mm": 11.43,
+        "length_mm": 11.43,
+        "excess": 1.0,
+        "corners": 0
+      },
+      {
+        "net": "N_Q1_3",
+        "mode": "wired",
+        "pins": 2,
+        "hpwl_mm": 3.81,
+        "length_mm": 3.81,
+        "excess": 1.0,
+        "corners": 0
+      },
+      {
+        "net": "N_R1_2",
+        "mode": "wired",
+        "pins": 3,
+        "hpwl_mm": 22.86,
+        "length_mm": 24.13,
+        "excess": 1.06,
+        "corners": 2
+      }
+    ],
+    "fixture": "demo_opamp"
+  },
+  "demo_ampac": {
+    "wire_length_mm": 455.93,
+    "wire_length_raw_mm": 457.2,
+    "duplicate_wire_mm": 1.27,
+    "segments": 51,
+    "corners": 21,
+    "jogs": 1,
+    "nets": {
+      "wired": 11,
+      "symbolic": 0,
+      "partial": 2,
+      "unrouted": 0
+    },
+    "wired_length_mm": 361.95,
+    "wired_hpwl_mm": 247.65,
+    "excess_ratio": 1.46,
+    "stubs": {
+      "count": 12,
+      "length_mm": 83.82,
+      "per_pin_mm": 6.98,
+      "max_mm": 17.78
+    },
+    "crossings": 3,
+    "crossings_between_components": 3,
+    "t_contacts": 5,
+    "shorted_nets": [],
+    "body_hits": 0,
+    "body_hits_foreign": 0,
+    "body_overlaps": 0,
+    "passives": {
+      "count": 20,
+      "nn_center_min_mm": 5.396,
+      "nn_center_median_mm": 9.45,
+      "nn_gap_min_mm": 2.794,
+      "nn_gap_median_mm": 5.588
+    },
+    "router_clearance": {
+      "pins_with_direction": 49,
+      "trapped": 5,
+      "trapped_pins": [
+        "C1.1",
+        "C1.2",
+        "C2.2",
+        "R4.1",
+        "V3.2"
+      ],
+      "min_outward_run_mm": 0.254,
+      "needed_run_mm": 4.445
+    },
+    "extent_width_mm": 74.676,
+    "extent_height_mm": 88.646,
+    "per_net": [
+      {
+        "net": "+12V",
+        "mode": "partial",
+        "pins": 7,
+        "hpwl_mm": 124.46
+      },
+      {
+        "net": "VBASE",
+        "mode": "wired",
+        "pins": 4,
+        "hpwl_mm": 29.21,
+        "length_mm": 31.75,
+        "excess": 1.09,
+        "corners": 2
+      },
+      {
+        "net": "VIN",
+        "mode": "wired",
+        "pins": 4,
+        "hpwl_mm": 30.48,
+        "length_mm": 33.02,
+        "excess": 1.08,
+        "corners": 3
+      },
+      {
+        "net": "GND",
+        "mode": "partial",
+        "pins": 9,
+        "hpwl_mm": 100.33
+      },
+      {
+        "net": "N_C1_2",
+        "mode": "wired",
+        "pins": 2,
+        "hpwl_mm": 8.89,
+        "length_mm": 8.89,
+        "excess": 1.0,
+        "corners": 1
+      },
+      {
+        "net": "N_C3_1",
+        "mode": "wired",
+        "pins": 3,
+        "hpwl_mm": 12.7,
+        "length_mm": 12.7,
+        "excess": 1.0,
+        "corners": 2
+      },
+      {
+        "net": "N_C4_2",
+        "mode": "wired",
+        "pins": 4,
+        "hpwl_mm": 36.83,
+        "length_mm": 36.83,
+        "excess": 1.0,
+        "corners": 0
+      },
+      {
+        "net": "N_L2_1",
+        "mode": "wired",
+        "pins": 3,
+        "hpwl_mm": 12.7,
+        "length_mm": 12.7,
+        "excess": 1.0,
+        "corners": 2
+      },
+      {
+        "net": "N_Q1_3",
+        "mode": "wired",
+        "pins": 3,
+        "hpwl_mm": 8.89,
+        "length_mm": 8.89,
+        "excess": 1.0,
+        "corners": 0
+      },
+      {
+        "net": "N_Q2_1",
+        "mode": "wired",
+        "pins": 2,
+        "hpwl_mm": 13.97,
+        "length_mm": 13.97,
+        "excess": 1.0,
+        "corners": 1
+      },
+      {
+        "net": "N_Q2_3",
+        "mode": "wired",
+        "pins": 3,
+        "hpwl_mm": 27.94,
+        "length_mm": 137.16,
+        "excess": 4.91,
+        "corners": 5
+      },
+      {
+        "net": "N_Q3_2",
+        "mode": "wired",
+        "pins": 3,
+        "hpwl_mm": 25.4,
+        "length_mm": 25.4,
+        "excess": 1.0,
+        "corners": 0
+      },
+      {
+        "net": "VOUT",
+        "mode": "wired",
+        "pins": 4,
+        "hpwl_mm": 40.64,
+        "length_mm": 40.64,
+        "excess": 1.0,
+        "corners": 0
+      }
+    ],
+    "fixture": "demo_ampac"
+  }
+}

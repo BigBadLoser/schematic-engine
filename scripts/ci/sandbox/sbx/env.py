@@ -15,6 +15,10 @@ REPO_ROOT = SANDBOX_DIR.parents[2]
 WORK_DIR = Path(os.environ.get("SBX_WORK_DIR") or SANDBOX_DIR / ".work").resolve()
 VENV_DIR = WORK_DIR / "venv"
 RUNS_DIR = WORK_DIR / "runs"
+# Committed copies, for a machine without the work folder: the recorded run the demo picks come from, and the corpus
+# sheets the fixtures read (with their project libraries and licences).
+RECORDED_DIR = SANDBOX_DIR / "recorded"
+CORPUS_SNAPSHOT = SANDBOX_DIR / "corpus_snapshot"
 OUT_DIR = WORK_DIR / "out"
 NODE_MODULES = WORK_DIR / "node_modules"
 ELK_BUNDLE = WORK_DIR / "elk.bundled.js"

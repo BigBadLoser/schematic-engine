@@ -30,6 +30,8 @@ def resolve_run(reference: str) -> Path:
     if direct.is_dir():
         return direct
     matches = sorted(env.RUNS_DIR.glob(f"*-{reference}")) if env.RUNS_DIR.is_dir() else []
+    if not matches and env.RECORDED_DIR.is_dir():      # a committed recorded run (rec-1), for a machine without the work folder
+        matches = sorted(env.RECORDED_DIR.glob(f"*-{reference}"))
     if not matches:
         raise FileNotFoundError(f"no run named {reference!r} under {env.RUNS_DIR}")
     return matches[-1]
