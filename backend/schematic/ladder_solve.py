@@ -62,6 +62,7 @@ _VERIFY_PRUNE = False       # test every exclusion left out against every placem
 _PRUNE = False              # exclusions between things the plan keeps apart in height are not written (sound; off: it did not help, see 4b)
 _STOP_WIRE = False          # the first search ends at _WIRE_SHARE once it holds a placement (off: it did not help, see 4b)
 _WIRE_WEIGHT, _EXTENT_WEIGHT, _WARM_EXTENT_WEIGHT = 25, 2, 25   # extent: the checker's 0.08 mm of wire per mm; dearer at first
+_POWER_PULL_WEIGHT = 5      # per mm of the half-perimeter of the groups a power net joins: 0.2 mm of wire per mm, a fifth of a wire's pull
 _GRID = round(GRID_MM * _SCALE)
 
 
@@ -1620,21 +1621,52 @@ def _solve(plan, symbols, nets, gap_mm, pitch_mm, diagnose, anchors=None, learne
     top, bottom = extrema([y[ref] * _GRID + _mm(geoms[ref].box[i])
                            for ref in refs for i in (1, 3)], "extent y")
 
+    # Groups of parts that no wire net joins are held together by power nets alone, which carry no wire: nothing but the
+    # weak extent term would pull them in. Each power net pulls the groups it joins together (the half-perimeter of one
+    # part per group), at a fifth of a wire's weight so that it never outweighs signal wiring.
+    parent = {ref: ref for ref in refs}
+
+    def find(ref):
+        while parent[ref] != ref:
+            parent[ref] = parent[parent[ref]]
+            ref = parent[ref]
+        return ref
+
+    for name, (net, eps) in sorted(net_map.items()):
+        if net.style == "wire":
+            members = sorted({r for r, _ in eps if r in parent})
+            for other in members[1:]:
+                parent[find(other)] = find(members[0])
+    power_pull = []
+    for name, (net, eps) in sorted(net_map.items()):
+        if net.style != "power":
+            continue
+        heads = {}
+        for r in sorted({r for r, _ in eps if r in parent}):
+            heads.setdefault(find(r), r)
+        if len(heads) < 2:
+            continue
+        reps = [heads[k] for k in sorted(heads)]
+        for axis, vars_ in (("x", x), ("y", y)):
+            low, high = extrema([vars_[r] * _GRID for r in reps], f"power pull {axis}:{name}")
+            power_pull.append(high - low)
+
     def compact():
         # The first placement is searched with extent as dear as wire, so that a part nothing pulls on (one
         # whose wires end at parts the plan leaves out) is not left wherever the search puts it, a metre away.
-        return _WIRE_WEIGHT * sum(lengths) + _WARM_EXTENT_WEIGHT * (right - left + bottom - top)
+        return (_WIRE_WEIGHT * sum(lengths) + _WARM_EXTENT_WEIGHT * (right - left + bottom - top) +
+                _POWER_PULL_WEIGHT * sum(power_pull))
 
     def wire_extent():
         return (_WIRE_WEIGHT * (sum(lengths) + _mm(_THROUGH_MM) * sum(through_terms)) +
-                _EXTENT_WEIGHT * (right - left + bottom - top))
+                _EXTENT_WEIGHT * (right - left + bottom - top) + _POWER_PULL_WEIGHT * sum(power_pull))
 
     def weighted():
         # A crossing costs _CROSSING_MM of wire (soft: never infeasible), then wire, then extent at the checker's
         # 0.08 mm of wire per mm. The tie preference follows as a polish on the optimum found.
         return (_WIRE_WEIGHT * (sum(lengths) + _mm(_CROSSING_MM) * sum(crossing_terms) +
                                 _mm(_THROUGH_MM) * sum(through_terms)) +
-                _EXTENT_WEIGHT * (right - left + bottom - top))
+                _EXTENT_WEIGHT * (right - left + bottom - top) + _POWER_PULL_WEIGHT * sum(power_pull))
 
     def crossing_check(values):
         added = through_check(values)
