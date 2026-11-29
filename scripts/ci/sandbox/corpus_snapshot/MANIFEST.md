@@ -28,3 +28,10 @@ Shallow clones (depth 1), fetched 2026-10-12. Data only; nothing executed.
 | tallytime-hardware | https://github.com/micro-henry/tallytime-hardware | 31e8794 | LICENSE: "CERN Open Hardware Licence Version 2 - Strongly Reciprocal Preamble CE";  | 9 | 20231120 x9 |
 
 Total sheets: 122
+
+## Added 2026-11-29 for the microcontroller block probe (probe fixtures, not built by check_all)
+
+| project | URL | commit | licence | files |
+|---|---|---|---|---|
+| bms-c1 | https://github.com/LibreSolar/bms-c1 | 7c2dcc1 | LICENCE (CERN-OHL-W, above) | `kicad/esp32-c3.kicad_sch` (a newer commit than the rest of this folder) |
+| rp-micro | https://github.com/siderakb/rp-micro | a7baf36 | LICENSE (CERN-OHL-P) | `hardware/rp-micro.kicad_sch`, `rp-micro.kicad_sym`, `sym-lib-table`, `rp-micro.kicad_pro` |

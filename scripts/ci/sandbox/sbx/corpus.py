@@ -53,6 +53,8 @@ class CorpusCircuit:
     input_connectors: tuple[str, ...] = ()      # connectors where the signal enters: role="input_connector"
     output_connectors: tuple[str, ...] = ()
     summary: str = ""
+    keep: tuple[str, ...] = ()      # only these blocks, the rest of the sheet cut away (see ``cut``); empty: the whole sheet
+    probe: bool = False             # an experiment's circuit: not one of the sheets check_all builds and compares
 
 
 def B(name: str, members: str, inputs: str = "", outputs: str = "") -> Block:
@@ -115,6 +117,33 @@ CIRCUITS: dict[str, CorpusCircuit] = {c.key: c for c in (
                 B("ldo", "U5 TP17", "+5V", "+3.3V")),
         input_connectors=("J5",), summary="barrel jack, ISL854102 buck to 5 V, USB diode, 3.3 V LDO"),
 )}
+
+# Microcontroller sheets cut into blocks (experiment 2026-11-29, docs/reviews/2026-11-29-mcu-blocks-probe.md). The blocks are
+# the human's own regions; ``<sheet>__<block>`` is one block on its own, every net that leaves it a label stub (``cut``).
+_BMS_C3 = (
+    B("module", "U5 R68 C47 S2 C46 C19 TP12 TP13", outputs="CAN_TX CAN_STB RS485_DE"),
+    B("can", "U1 R21 R56 R64 C37 D8 TP2 TP3 C36", "CAN_TX CAN_STB", "CAN_H CAN_L"),
+    B("rs485", "U2 C21", "RS485_DE CAN_TX"),
+)
+_RP_MICRO = (
+    B("usb", "J1 F1 R6 R7", outputs="USB_D+ USB_D- +5V"),
+    B("power", "D1 C14 U3 C16", "+5V", "+3V3"),
+    B("mcu_core", "U1 Y1 C3 C4 R3 R1 R2", "USB_D+ USB_D-", "QSPI_CS QSPI_SCLK 0_TX0 1_RX0 STATE_LED"),
+    B("decoupling_1v1", "C1 C5 C7", "+1V1"),
+    B("decoupling_3v3", "C2 C6 C8 C9 C10 C11 C12 C13", "+3V3"),
+    B("flash", "U2 R4 R5 C15", "QSPI_CS QSPI_SCLK"),
+    B("board", "J2 J3 J4 SB1 SB2 SW1 SW2 R8 TP1 TP2 TP3 LD1 R9", "0_TX0 1_RX0 STATE_LED"),
+)
+_PROBE_SHEETS = (
+    ("bms_c3", "bms-c1/kicad/esp32-c3.kicad_sch", _BMS_C3, "ESP32-C3 module with EN RC and reset, CAN and RS-485 transceivers"),
+    ("rp_micro", "rp-micro/hardware/rp-micro.kicad_sch", _RP_MICRO, "RP2040 board: USB-C, LDO, crystal, QSPI flash, headers"),
+)
+for _key, _sheet, _blocks, _summary in _PROBE_SHEETS:
+    CIRCUITS[_key] = CorpusCircuit(_key, _sheet, _blocks, summary=_summary, probe=True)
+    for _block in _blocks:
+        CIRCUITS[f"{_key}__{_block.name}"] = CorpusCircuit(
+            f"{_key}__{_block.name}", _sheet, _blocks, summary=f"{_summary}: block {_block.name} alone", keep=(_block.name,), probe=True,
+        )
 
 
 # ---------------------------------------------------------------------------------------------------------------------
@@ -245,8 +274,48 @@ def _first_pin(netlist: demos.Netlist, token: str) -> str:
     raise ValueError(f"no net or pin called {token!r}")
 
 
+def cut(netlist: demos.Netlist, members: set[str]) -> tuple[demos.Netlist, set[str]]:
+    """The netlist of ``members`` alone, and the names of the nets that cross its edge (a pin inside and one outside).
+
+    The cut rule: such a net is drawn in the block as a label on each of its pins inside (a stub with a label); supply and
+    ground nets stay power symbols (the caller leaves rails alone). Each net keeps the name it has on the whole sheet, so the
+    labels of two blocks join; an unnamed net is named after its first pin on the whole sheet, before the cut."""
+    parts = {reference: part for reference, part in netlist.parts.items() if reference in members}
+    nets, crossing = [], set()
+    for net in netlist.nets:
+        inside = tuple(node for node in net.nodes if node[0] in members)
+        if not inside:
+            continue
+        name = net.name
+        if len(inside) < len(net.nodes):
+            if name.startswith("Net-(") or name.startswith("unconnected-"):
+                name = demos._readable(name, tuple((r, p) for r, p, _k in net.nodes))
+            crossing.add(name.lstrip("/"))
+        nets.append(demos.Net(name, inside))
+    return demos.Netlist(parts, tuple(nets)), crossing
+
+
+def local_names_resolved(netlist: demos.Netlist, sheet_text: str) -> demos.Netlist:
+    """Parts the netlist gives no library: a symbol the sheet placed under a local name (``(lib_name "SW_Push_1")`` beside
+    ``(lib_id "Switch:SW_Push")``, KiCad's name for a placed symbol edited away from its library) is taken as its ``lib_id``."""
+    local = dict(re.findall(r'\(lib_name "([^"]+)"\)\s*\(lib_id "([^"]+)"\)', sheet_text))
+    parts = {}
+    for reference, part in netlist.parts.items():
+        if not part.library and part.symbol in local and ":" in local[part.symbol]:
+            library, name = local[part.symbol].split(":", 1)
+            part = replace(part, library=library, symbol=name)
+        parts[reference] = part
+    return demos.Netlist(parts, netlist.nets)
+
+
 def circuit_from(entry: CorpusCircuit, netlist: demos.Netlist, sheet_text: str) -> Built:
     """The entry's circuit from a parsed netlist and the sheet's text (pure: no kicad-cli, no files)."""
+    netlist = local_names_resolved(netlist, sheet_text)
+    crossing: set[str] = set()
+    if entry.keep:
+        kept = [block for block in entry.blocks if block.name in entry.keep]
+        netlist, crossing = cut(netlist, {reference for block in kept for reference in block.members.split()})
+        entry = replace(entry, blocks=tuple(kept))
     names = {demos._readable(net.name, tuple((r, p) for r, p, _k in net.nodes)) for net in netlist.nets}
     rails = infer_rails_by_name(infer_rails(sheet_text, names), names)
     present = {name: kind for name, kind in rails.items() if name in names}
@@ -267,9 +336,13 @@ def circuit_from(entry: CorpusCircuit, netlist: demos.Netlist, sheet_text: str) 
     circuit = demos.build_circuit(demo, netlist)
     labels = sheet_labels(sheet_text)
     circuit = replace(circuit, nets=tuple(
-        replace(net, label_scope=labels[net.name]) if net.kind == "signal" and len(net.pins) == 1 and net.name in labels else net
+        replace(net, label_scope=labels[net.name]) if net.kind == "signal" and len(net.pins) == 1 and net.name in labels else
+        replace(net, label_scope=labels.get(net.name, "local")) if net.kind == "signal" and net.name in crossing else net
         for net in circuit.nets
     ))
+    if crossing:
+        notes.append(f"cut: {len([n for n in circuit.nets if n.name in crossing and n.kind == 'signal'])} nets cross the block's "
+                     f"edge as labels: {sorted(n.name for n in circuit.nets if n.name in crossing and n.kind == 'signal')}")
     lone = [net.name for net in circuit.nets if net.kind == "signal" and len(net.pins) == 1]
     notes.append(
         f"single-pin nets: {len([n for n in lone if n in labels])} carried by a label or sheet pin (labelled), "
@@ -416,12 +489,43 @@ def passive_two_pin_library(text: str) -> str:
     return "".join(out)
 
 
+def instance_references(sheet_text: str) -> str:
+    """The sheet with each symbol's ``Reference`` property set to the reference its ``symbol_instances`` table gives it.
+
+    A sheet written by KiCad 6 keeps the annotated reference in that table at the end of the file; the property inside the
+    symbol may still read ``C?`` or a stale name, and the server finds symbols by the property. Later formats need nothing."""
+    head = sheet_text.find("(symbol_instances")
+    if head < 0:
+        return sheet_text
+    table = sheet_text[head:_balanced(sheet_text, head)]
+    by_uuid = {uuid: reference for uuid, reference in re.findall(r'\(path\s+"/([0-9a-fA-F-]+)"\s*\(reference\s+"([^"]+)"', table)}
+
+    def fix(match: re.Match) -> str:
+        block = match.group(0)
+        uuid = re.search(r"\(uuid\s+([0-9a-fA-F-]+)\)", block)
+        if uuid is None or uuid.group(1) not in by_uuid:
+            return block
+        return re.sub(r'\(property "Reference" "[^"]*"', f'(property "Reference" "{by_uuid[uuid.group(1)]}"', block, count=1)
+
+    out, cursor = [], 0
+    for match in re.finditer(r'\n\s*\(symbol \(lib_id "', sheet_text):
+        start = sheet_text.index("(symbol", match.start())
+        if start < cursor:
+            continue
+        end = _balanced(sheet_text, start)
+        out.append(sheet_text[cursor:start])
+        out.append(fix(re.match(r"[\s\S]*", sheet_text[start:end])))
+        cursor = end
+    out.append(sheet_text[cursor:])
+    return "".join(out)
+
+
 def prepare_project(sheet: Path, destination: Path, stock_dir: Path | None) -> tuple[Path, dict[str, list[int]], dict[str, str]]:
     """A project folder the MCP server can read ``sheet``'s symbol geometry from: the sheet, and a
     ``sym-lib-table`` that points each non-stock library at the project's file or at one written from the sheet's embedded
     symbols. Returns the sheet copy, the unit numbers of each multi-unit part, and where each library was resolved."""
     destination.mkdir(parents=True, exist_ok=True)
-    text = sheet.read_text(encoding="utf-8")
+    text = instance_references(sheet.read_text(encoding="utf-8"))
     where = resolve_libraries(sheet, text, stock_dir)
     table, project, nicknames = [], _symbol_table(sheet), {}
     symbols = embedded_symbols(text)
