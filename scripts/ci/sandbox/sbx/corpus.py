@@ -295,6 +295,22 @@ def cut(netlist: demos.Netlist, members: set[str]) -> tuple[demos.Netlist, set[s
     return demos.Netlist(parts, tuple(nets)), crossing
 
 
+def outside_pin_types(netlist: demos.Netlist, members: set[str]) -> dict[str, tuple[str, ...]]:
+    """For each net that crosses the edge of ``members``: the electrical types of its pins outside (sorted), under the name
+    ``cut`` gives it. A label's direction in the block is found from them (``backend.schematic.label_columns``)."""
+    found: dict[str, tuple[str, ...]] = {}
+    for net in netlist.nets:
+        inside = [node for node in net.nodes if node[0] in members]
+        outside = [node for node in net.nodes if node[0] not in members]
+        if not inside or not outside:
+            continue
+        name = net.name
+        if name.startswith("Net-(") or name.startswith("unconnected-"):
+            name = demos._readable(name, tuple((r, p) for r, p, _k in net.nodes))
+        found[name.lstrip("/")] = tuple(sorted(kind or "unspecified" for _r, _p, kind in outside))
+    return found
+
+
 def local_names_resolved(netlist: demos.Netlist, sheet_text: str) -> demos.Netlist:
     """Parts the netlist gives no library: a symbol the sheet placed under a local name (``(lib_name "SW_Push_1")`` beside
     ``(lib_id "Switch:SW_Push")``, KiCad's name for a placed symbol edited away from its library) is taken as its ``lib_id``."""
@@ -312,9 +328,12 @@ def circuit_from(entry: CorpusCircuit, netlist: demos.Netlist, sheet_text: str) 
     """The entry's circuit from a parsed netlist and the sheet's text (pure: no kicad-cli, no files)."""
     netlist = local_names_resolved(netlist, sheet_text)
     crossing: set[str] = set()
+    beyond: dict[str, tuple[str, ...]] = {}
     if entry.keep:
         kept = [block for block in entry.blocks if block.name in entry.keep]
-        netlist, crossing = cut(netlist, {reference for block in kept for reference in block.members.split()})
+        members = {reference for block in kept for reference in block.members.split()}
+        beyond = outside_pin_types(netlist, members)
+        netlist, crossing = cut(netlist, members)
         entry = replace(entry, blocks=tuple(kept))
     names = {demos._readable(net.name, tuple((r, p) for r, p, _k in net.nodes)) for net in netlist.nets}
     rails = infer_rails_by_name(infer_rails(sheet_text, names), names)
@@ -336,8 +355,9 @@ def circuit_from(entry: CorpusCircuit, netlist: demos.Netlist, sheet_text: str) 
     circuit = demos.build_circuit(demo, netlist)
     labels = sheet_labels(sheet_text)
     circuit = replace(circuit, nets=tuple(
-        replace(net, label_scope=labels[net.name]) if net.kind == "signal" and len(net.pins) == 1 and net.name in labels else
-        replace(net, label_scope=labels.get(net.name, "local")) if net.kind == "signal" and net.name in crossing else net
+        replace(net, label_scope=labels.get(net.name, "local"), outside_pin_types=beyond.get(net.name, ()))
+        if net.kind == "signal" and net.name in crossing else
+        replace(net, label_scope=labels[net.name]) if net.kind == "signal" and len(net.pins) == 1 and net.name in labels else net
         for net in circuit.nets
     ))
     if crossing:

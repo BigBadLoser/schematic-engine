@@ -1219,6 +1219,231 @@ def build_extended_server(profile: str = "schematic_authoring"):
         )
 
     @server.tool()
+    async def sch_add_label_columns(
+        nets: list[dict[str, Any]],
+        clearance_mm: float = 3.81,
+        ignore_references: list[str] | None = None,
+    ) -> str:
+        """Put the label nets of a sheet on their pins a column at a time, in one transaction (hub blocks, step 2).
+
+        ``nets``: ``[{"net", "scope": local|global|hierarchical, "pins": ["U1.3", ...], "one_label": bool,
+        "outside_pin_types": [...], "drivers": ["U1.3"]}]``. Each pin gets a label (``one_label``: only the pin of the part
+        with the most pins, the net being wired inside). Every stub is straight, ``label_columns.STUB_MM`` long, along the
+        pin's normal, and the text runs away from the pin (``justify``), so the stubs of one pin side tile at the pin pitch
+        and never meet. A global or hierarchical label's shape comes from the pin electrical types on the whole net
+        (``label_columns.label_shape``). Per pin, never failing:
+        1. the straight stub, checked against bodies, pins, wires, labels and fixed text (the reference and value of a
+           symbol are moved afterwards, so they do not count);
+        2. today's search (``choose_safe_terminal``, with doglegs), knowing every straight stub of step 1;
+        3. the label on the pin tip itself, with no stub;
+        4. the label on the pin tip anyway, reported in ``collisions``.
+        ``ignore_references`` are not obstacles (power flags that ride on a stub afterwards).
+        """
+        from kicad_mcp.tools.schematic import get_pin_metadata, label_block, wire_block
+        from backend.schematic import label_columns as columns
+        from backend.schematic.field_placement import routing_text_obstacles
+        from backend.schematic.kicad_geometry import measured_scene_from_kicad, text_width_mm
+        from backend.schematic.presentation_geometry import (
+            Bounds, GeometryKind, flagged_label_bounds, justified_label_bounds,
+        )
+        from backend.schematic.terminal_placement import (
+            LabelEnd, _overlap, _runs_through, _segments_intersect, _touches_bbox,
+        )
+
+        label_size = 1.524        # what label_block writes
+        grid = SCHEMATIC_GRID_MM
+        ignore = frozenset(str(r) for r in ignore_references or ())
+        sheet = terminal_sheet(clearance_mm, ignore)
+        schematic = _get_schematic_file()
+        scene, _coverage = measured_scene_from_kicad(schematic)
+        text_scene = routing_text_obstacles(scene, sheet.tight)
+        # fixed text: pin names and numbers, power symbol values; a symbol's reference and value move afterwards
+        fixed_text = [
+            item.bounds for item in text_scene.items
+            if item.owner not in ignore and item.kind in (GeometryKind.PIN_NAME, GeometryKind.PIN_NUMBER, GeometryKind.POWER_TEXT)
+        ]
+        labels_on_sheet = sheet.footprints      # the labels already there, then this call's (the search keeps clear of them)
+        symbol_info: dict[str, tuple[str, str, int]] = {}
+
+        def symbol_of(reference: str) -> tuple[str, str, int]:
+            if reference not in symbol_info:
+                symbol = _symbol_by_reference(sheet.data, reference)
+                library, name = str(symbol.get("lib_id", "")).split(":", 1)
+                symbol_info[reference] = (library, name, int(symbol.get("unit", 1) or 1))
+            return symbol_info[reference]
+
+        def pin_count(reference: str) -> int:
+            try:
+                library, name, unit = symbol_of(reference)
+                return len(get_pin_positions(library, name, 0.0, 0.0, 0, unit))
+            except (KeyError, ValueError, FileNotFoundError, OSError):
+                return 0
+
+        def pin_type(token: str) -> str:
+            reference, _dot, pin = token.rpartition(".")
+            try:
+                library, name, unit = symbol_of(reference)
+                return str(get_pin_metadata(library, name, unit).get(pin, {}).get("etype", ""))
+            except (KeyError, ValueError, FileNotFoundError, OSError):
+                return ""
+
+        def own_box(reference: str, point: tuple[float, float], normal: tuple[float, float]) -> Bounds | None:
+            box = sheet.bounds_by_ref.get(reference)
+            if box is None:
+                return None
+            left, top, right, bottom = box      # stops at the tip on the side the pin faces (as ``plan_terminal`` does)
+            if normal[0] > 0.5:
+                right = min(right, point[0])
+            elif normal[0] < -0.5:
+                left = max(left, point[0])
+            if normal[1] > 0.5:
+                bottom = min(bottom, point[1])
+            elif normal[1] < -0.5:
+                top = max(top, point[1])
+            return Bounds(left, top, right, bottom)
+
+        slots: list[dict[str, Any]] = []
+        for entry in nets:
+            net = str(entry.get("net", "")).strip()
+            pins = [str(p) for p in entry.get("pins", ())]
+            scope = str(entry.get("scope", "local"))
+            if not net or not pins:
+                raise ValueError("label column entries need net and pins")
+            kind = columns.label_kind(scope)
+            shape = None
+            if kind != "label":
+                drivers = [str(d) for d in entry.get("drivers", ()) if str(d) in pins]
+                shape = columns.label_shape(
+                    [pin_type(p) for p in pins], [str(t) for t in entry.get("outside_pin_types", ())],
+                    inside_drives=True if drivers else None,
+                )
+            chosen = [columns.label_pin(pins, {p.split(".", 1)[0]: pin_count(p.split(".", 1)[0]) for p in pins})] \
+                if entry.get("one_label") and len(pins) > 1 else pins
+            for token in chosen:
+                reference, _dot, pin = token.rpartition(".")
+                px, py, nx, ny = resolve_terminal_pin(sheet.data, reference, pin)
+                slots.append({"reference": reference, "pin": pin, "net": net, "kind": kind, "shape": shape,
+                              "point": (px, py), "normal": (nx, ny), "scope": scope})
+        # a column at a time: the pins of one side of one symbol together, in order along the side
+        slots.sort(key=lambda s: (s["reference"], s["normal"], s["point"][1] if abs(s["normal"][0]) > 0.5 else s["point"][0]))
+
+        def footprint(slot: dict[str, Any], anchor: tuple[float, float]) -> Bounds:
+            width = text_width_mm(slot["net"], label_size)
+            if slot["kind"] == "label":
+                return justified_label_bounds(anchor[0], anchor[1], width, label_size, slot["normal"])
+            return flagged_label_bounds(anchor[0], anchor[1], width, label_size, slot["normal"])
+
+        def hits(slot: dict[str, Any], segments: list[Any], anchor: tuple[float, float], box: Bounds) -> list[str]:
+            """What a stub and its label at ``anchor`` would run into (empty: nothing)."""
+            reference = slot["reference"]
+            own_token = f"{reference}.{slot['pin']}"
+            found: list[str] = []
+            mine = own_box(reference, slot["point"], slot["normal"])
+            if mine is not None and _overlap(box, mine):
+                found.append(f"text on {reference}")
+            for other, bbox in sheet.bounds_by_ref.items():
+                if other == reference:
+                    continue
+                other_box = Bounds(*bbox)
+                if _overlap(box, other_box) or any(_touches_bbox(s, other_box, grid * 0.5) for s in segments):
+                    found.append(f"symbol {other}")
+            for token, tip in sheet.pin_tips.items():
+                if token == own_token or abs(tip[0] - slot["point"][0]) + abs(tip[1] - slot["point"][1]) < 1e-6:
+                    continue
+                pad = Bounds(tip[0] - grid * 0.5, tip[1] - grid * 0.5, tip[0] + grid * 0.5, tip[1] + grid * 0.5)
+                if any(_touches_bbox(s, pad, 0.0) for s in segments) or _overlap(box, pad):
+                    found.append(f"pin {token}")
+            for tip in sheet.pin_points:            # the ends of this call's stubs
+                if abs(tip[0] - anchor[0]) < grid - 1e-6 and abs(tip[1] - anchor[1]) < grid - 1e-6:
+                    found.append("another label end")
+            for wire in [*sheet.wires, *sheet.segments]:
+                if any(_segments_intersect(s, wire) for s in segments) or _runs_through(wire, box):
+                    found.append("wire")
+            if any(_overlap(box, other) for other in labels_on_sheet):
+                found.append("label")
+            if any(_overlap(box, text) for text in fixed_text):
+                found.append("pin text")
+            return list(dict.fromkeys(found))
+
+        blocks: list[str] = []
+        diagnostics: list[dict[str, Any]] = []
+        placed: dict[int, dict[str, Any]] = {}
+
+        def accept(index: int, slot: dict[str, Any], segments: list[Any], anchor: tuple[float, float], heading: Any,
+                   strategy: str, box: Bounds, justified: bool, collision: list[str] | None = None) -> None:
+            rotation = columns.heading_rotation(heading)
+            placed[index] = {"segments": segments, "anchor": anchor, "rotation": rotation, "strategy": strategy,
+                             "justified": justified, "collision": collision or []}
+            sheet.segments.extend(segments)
+            sheet.pin_points.append(anchor)
+            sheet.occupied.append(anchor)
+            labels_on_sheet.append(box)
+
+        # 1. straight stubs, all of them first
+        for index, slot in enumerate(slots):
+            (px, py), (nx, ny) = slot["point"], slot["normal"]
+            heading = (round(nx), round(ny))
+            end = (px + heading[0] * columns.STUB_MM, py + heading[1] * columns.STUB_MM)
+            segments = [((px, py), end)]
+            box = footprint(slot, end)
+            if not hits(slot, segments, end, box):
+                accept(index, slot, segments, end, heading, "column", box, True)
+        # 2. today's search, 3. the pin tip, 4. the pin tip anyway
+        for index, slot in enumerate(slots):
+            if index in placed:
+                continue
+            (px, py), (nx, ny) = slot["point"], slot["normal"]
+            end_symbol = LabelEnd(text_width_mm=text_width_mm(slot["net"], label_size), size_mm=label_size,
+                                  flagged=slot["kind"] != "label")
+            try:
+                plan = plan_terminal(sheet, slot["reference"], slot["pin"], slot["net"], (px, py), (nx, ny), end_symbol)
+            except ValueError:
+                plan = None
+            if plan is not None:
+                (ax, ay), (bx, by) = plan.segments[-1]
+                heading = ((bx > ax) - (bx < ax), (by > ay) - (by < ay))
+                accept(index, slot, list(plan.segments), plan.position, heading, f"search:{plan.strategy}",
+                       end_symbol.footprint_at(plan.position, heading), False)
+                continue
+            heading = (round(nx), round(ny))
+            box = footprint(slot, (px, py))
+            found = hits(slot, [], (px, py), box)
+            accept(index, slot, [], (px, py), heading, "tip" if not found else "collision", box, True, found)
+
+        collisions = []
+        for index, slot in enumerate(slots):
+            item = placed[index]
+            for (x1, y1), (x2, y2) in item["segments"]:
+                blocks.append(wire_block(x1, y1, x2, y2))
+            blocks.append(label_block(
+                slot["net"], item["anchor"][0], item["anchor"][1], item["rotation"], kind=slot["kind"], shape=slot["shape"],
+                justify=columns.label_justify(item["rotation"], slot["kind"]) if item["justified"] else None,
+            ))
+            record = {
+                "reference": slot["reference"], "pin": slot["pin"], "net": slot["net"], "kind": slot["kind"],
+                "shape": slot["shape"], "strategy": item["strategy"], "rotation": item["rotation"],
+                "label_position": [round(item["anchor"][0], 4), round(item["anchor"][1], 4)],
+            }
+            if item["collision"]:
+                record["collides_with"] = item["collision"]
+                collisions.append(record)
+            diagnostics.append(record)
+
+        def mutator(current: str) -> str:
+            updated = current
+            for block in blocks:
+                updated = _append_before_sheet_instances(updated, block)
+            return updated
+
+        if blocks:
+            _transactional_write_to_schematic(mutator)
+        counts: dict[str, int] = {}
+        for record in diagnostics:
+            key = record["strategy"].split(":", 1)[0]
+            counts[key] = counts.get(key, 0) + 1
+        return json.dumps({"labels": diagnostics, "strategies": counts, "label_collisions": collisions}, sort_keys=True)
+
+    @server.tool()
     async def sch_draw_planned_wires(
         nets: list[dict[str, Any]],
         ignore_references: list[str] | None = None,
@@ -1270,6 +1495,43 @@ def build_extended_server(profile: str = "schematic_authoring"):
                  for item in keep_clear or ()]
         drawing = planned_wires.draw(given, view, write, clear)
         return json.dumps(drawing.to_dict(), sort_keys=True)
+
+    def tie_to_served_pin(
+        sheet: SimpleNamespace, reference: str, net: str, point: tuple[float, float], normal: tuple[float, float],
+        served: dict[tuple[str, float, float], str],
+    ) -> tuple[tuple[float, float], str] | None:
+        """With ``KICAD_AI_HUB_BLOCKS=1``: the nearest tip, along the pin side, of a pin of the same part on the same rail
+        that already has its terminal in this call, joined by a straight wire that touches no other pin or wire; None off
+        or when there is none (two pin pitches at most)."""
+        from backend.schematic import label_columns as _label_columns
+        from backend.schematic.terminal_placement import _segments_intersect
+
+        if not _label_columns.enabled():
+            return None
+        best: tuple[float, tuple[float, float], str] | None = None
+        for (rail, x, y), token in served.items():
+            if rail != net or not token.startswith(f"{reference}.") or (x, y) == (round(point[0], 3), round(point[1], 3)):
+                continue
+            along = abs(x - point[0]) if abs(normal[0]) < 0.5 else abs(y - point[1])
+            across = abs(x - point[0]) if abs(normal[0]) > 0.5 else abs(y - point[1])
+            if across > 1e-3 or along > 2 * 2.54 + 1e-3:
+                continue
+            segment = (point, (x, y))
+            if any(
+                (abs(tx - x) + abs(ty - y) > 1e-3 and abs(tx - point[0]) + abs(ty - point[1]) > 1e-3)
+                and _segments_intersect(segment, ((tx, ty), (tx, ty)))
+                for tx, ty in sheet.pin_tips.values()
+            ):
+                continue
+            if any(
+                _segments_intersect(segment, wire)
+                and not any(abs(e[0] - x) + abs(e[1] - y) < 1e-3 for e in wire)
+                for wire in [*sheet.wires, *sheet.segments]
+            ):
+                continue
+            if best is None or along < best[0]:
+                best = (along, (x, y), token)
+        return None if best is None else (best[1], best[2])
 
     @server.tool()
     async def sch_add_pin_power_terminals(
@@ -1365,13 +1627,29 @@ def build_extended_server(profile: str = "schematic_authoring"):
 
                 end_symbol, symbol_rotation = hung_from_pin(end_symbol, True)
 
+            plan = None
             try:
                 plan = plan_terminal(
                     sheet, reference, pin, net, (px, py), (nx, ny), end_symbol,
                 )
             except ValueError:
-                if tight_layout:
+                tie = tie_to_served_pin(sheet, reference, net, (px, py), (nx, ny), served_tips) if tight_layout else None
+                if tie is None and tight_layout:
                     raise
+            else:
+                tie = None
+            if tie is not None:
+                # hub blocks (KICAD_AI_HUB_BLOCKS=1): a rail pin with no exit of its own is tied along the pin side to a pin
+                # of the same part and rail that has its terminal, as engineers draw a column of ground pins
+                (ax, ay), token = tie
+                await call_checked("sch_add_wire", {"x1_mm": float(px), "y1_mm": float(py), "x2_mm": float(ax),
+                                                    "y2_mm": float(ay), "snap_to_grid": True})
+                remember_terminal(sheet, [((px, py), (ax, ay))], (ax, ay), None)
+                diagnostics.append({"reference": reference, "pin": pin, "net": net,
+                                    "pin_position": [round(px, 4), round(py, 4)], "strategy": f"tied_to_{token}",
+                                    "fallback": False})
+                continue
+            if plan is None:
                 # The legacy layout is the rollback baseline and keeps its
                 # last resort: the straight 20.32 mm wire, flagged unchecked.
                 terminal = (snap(px + nx * 20.32), snap(py + ny * 20.32))
@@ -3662,7 +3940,7 @@ def build_extended_server(profile: str = "schematic_authoring"):
             ]
             # This net's own branches are its own: the route may meet or follow them. Every other wire is foreign.
             foreign = [
-                *preexisting_conductors,
+                *(s for s in preexisting_conductors if s not in owned_conductors.get(branch["net"], ())),
                 *(segment for segment, net in added_segments.items() if net != branch["net"]),
             ]
             # The other nets' branches still to be drawn will be drawn about where libavoid put them: crossing them
@@ -3719,6 +3997,36 @@ def build_extended_server(profile: str = "schematic_authoring"):
                 ref, pin = candidate.get(f"ref{side}"), candidate.get(f"pin{side}")
                 if ref and pin:
                     owned.add(f"{ref}.{pin}:terminal")
+        # With the hub blocks' label columns (KICAD_AI_HUB_BLOCKS=1) a net wired inside a block already has its label's
+        # stub on one of its pins: a wire drawn before that touches a pin of the net (or such a wire) is that net's, not
+        # foreign to it. Off, every earlier wire stays foreign, as before.
+        owned_conductors: dict[str, set[Any]] = {}
+        from backend.schematic import label_columns as _label_columns
+        if _label_columns.enabled():
+            tip_of = {
+                part.id: (float(part.bounds.left), float(part.bounds.top))
+                for part in presentation_scene.items if part.kind == GeometryKind.PIN_ENDPOINT
+            }
+
+            def _touches(point: Any, segment: Any) -> bool:
+                (ax, ay), (bx, by) = segment
+                return any(abs(point[0] - x) < 1e-6 and abs(point[1] - y) < 1e-6 for x, y in ((ax, ay), (bx, by)))
+
+            for net_name, tokens in net_owned_pins.items():
+                points = [tip_of[t] for t in tokens if t in tip_of]
+                mine: set[Any] = set()
+                grew = True
+                while grew:
+                    grew = False
+                    for segment in preexisting_conductors:
+                        if segment in mine:
+                            continue
+                        ends = [*points, *(e for m in mine for e in m)]
+                        if any(_touches(point, segment) for point in ends):
+                            mine.add(segment)
+                            grew = True
+                if mine:
+                    owned_conductors[net_name] = mine
 
         routed: list[dict[str, Any]] = []
         presentation_warnings: list[dict[str, Any]] = []
@@ -4011,6 +4319,7 @@ def build_extended_server(profile: str = "schematic_authoring"):
                         if any(
                             wires_conflict((a, b), wire)
                             for wire in preexisting_conductors
+                            if wire not in owned_conductors.get(item["net"], ())
                         ):
                             raise ValueError(
                                 "Net-aware route intersects pre-existing conductor "
@@ -5903,6 +6212,7 @@ def build_extended_server(profile: str = "schematic_authoring"):
         allowed.add("sch_draw_planned_wires")
         allowed.add("sch_set_layout_clearances")
         allowed.add("sch_add_pin_net_labels")
+        allowed.add("sch_add_label_columns")
         allowed.add("sch_add_wire_labels")
         allowed.add("sch_add_text")
         allowed.add("sch_plan_relation_lanes")

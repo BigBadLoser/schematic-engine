@@ -192,6 +192,8 @@ class CircuitNet:
     driver: tuple[str, str] | None = None       # a pin that drives the net (a power output)
     power_input: bool = False                   # a power input is on it: ERC wants it driven, by a pin or by a flag
     label_scope: str | None = None              # a lone pin the sheet carries through a label: written as a label of this scope
+    # cut at a block's edge (``corpus.cut``): written ``expose_label=True`` with the pin types beyond the edge
+    outside_pin_types: tuple[str, ...] | None = None
 
     @property
     def needs_flag(self) -> bool:
@@ -397,8 +399,13 @@ def render_function(
             if net.name in flag_of:             # a power input on an ordinary net: a flag declares it driven
                 flag = flag_of[net.name]
                 routing = f"routing=\"label\", scope={net.label_scope!r}" if net.label_scope else "routing=\"auto\""
+                if net.label_scope and net.outside_pin_types is not None:
+                    routing += f", expose_label=True, outside_pin_types={net.outside_pin_types!r}"
                 lines.append(f"            NetIntent({net.name!r}, ({pins}, _p({flag!r}, '1')), {routing},")
                 lines.append(f"                      drivers=(_p({flag!r}, '1'),), expected_driver_count=1),")
+            elif net.label_scope and net.outside_pin_types is not None:
+                lines.append(f"            NetIntent({net.name!r}, ({pins},), routing=\"label\", scope={net.label_scope!r},")
+                lines.append(f"                      expose_label=True, outside_pin_types={net.outside_pin_types!r}),")
             elif net.label_scope:
                 lines.append(f"            NetIntent({net.name!r}, ({pins},), routing=\"label\", scope={net.label_scope!r}),")
             else:

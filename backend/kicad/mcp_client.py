@@ -47,6 +47,7 @@ GUARDED_WRITE_TOOLS = {
     "sch_draw_planned_wires",
     "sch_set_layout_clearances",
     "sch_add_pin_net_labels",
+    "sch_add_label_columns",
     "sch_add_wire_labels",
     "sch_add_text",
     "sch_place_fields",

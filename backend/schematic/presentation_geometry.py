@@ -92,6 +92,17 @@ def label_text_bounds(x: float, y: float, text_width: float, size: float, *, ver
     return Bounds(x - text_width / 2, y - LABEL_RISE * size, x + text_width / 2, y + LABEL_DROP * size)
 
 
+def justified_label_bounds(x: float, y: float, text_width: float, size: float, heading: tuple[float, float]) -> Bounds:
+    """Where a local label's text is when it is justified away from its anchor (KiCad's ``(justify left bottom)`` at 0 and
+    90 degrees, ``(justify right bottom)`` at 180 and 270): it runs from the anchor in the direction ``heading``, on the
+    upper side of a horizontal wire and the left side of a vertical one (checked against a ``kicad-cli`` render)."""
+    if abs(heading[0]) >= abs(heading[1]):
+        left, right = (x, x + text_width) if heading[0] >= 0 else (x - text_width, x)
+        return Bounds(left, y - LABEL_RISE * size, right, y + LABEL_DROP * size)
+    top, bottom = (y - text_width, y) if heading[1] <= 0 else (y, y + text_width)
+    return Bounds(x - LABEL_RISE * size, top, x + LABEL_DROP * size, bottom)
+
+
 def flagged_label_bounds(x: float, y: float, text_width: float, size: float, heading: tuple[float, float]) -> Bounds:
     """Where a global label's flag and text are: they run away from the anchor, in the direction ``heading``."""
     run = text_width + LABEL_FLAG * size

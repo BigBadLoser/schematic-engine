@@ -17,7 +17,7 @@ from typing import Any
 
 from .designators import unit_reference
 from .presentation_geometry import (
-    Bounds, GeometryItem, GeometryKind as K, GeometryScene, flagged_label_bounds, label_text_bounds,
+    Bounds, GeometryItem, GeometryKind as K, GeometryScene, flagged_label_bounds, justified_label_bounds, label_text_bounds,
 )
 
 _TOKEN = re.compile(r'"(?:\\.|[^"\\])*"|[()]|[^\s()]+')
@@ -109,6 +109,13 @@ def _size(node: list[Any] | None, default: float = 1.27) -> float:
     font = _one(effects, "font") if effects else None
     size = _one(font, "size") if font else None
     return _float(size[2]) if size and len(size) > 2 else default
+
+
+def _justified(node: list[Any]) -> bool:
+    """Does a label say how its text is justified horizontally (``left`` or ``right``)? With neither, KiCad centres it."""
+    effects = _one(node, "effects")
+    justify = _one(effects, "justify") if effects else None
+    return bool(justify) and any(str(word) in ("left", "right") for word in justify[1:])
 
 
 def _text_width(text: str, size: float) -> float:
@@ -469,11 +476,14 @@ def measured_scene_from_kicad(
             size = _size(label)
             width = _text_width(str(label[1]), size)
             quarter = int(round(angle)) % 360
-            if tag == "label":
+            heading = {0: (1.0, 0.0), 90: (0.0, -1.0), 180: (-1.0, 0.0), 270: (0.0, 1.0)}.get(quarter, (1.0, 0.0))
+            if tag == "label" and _justified(label):
+                # justified (as KiCad writes a label, and as the label columns do): the text runs away from the anchor
+                box = justified_label_bounds(x, y, width, size, heading)
+            elif tag == "label":
                 box = label_text_bounds(x, y, width, size, vertical=quarter % 180 == 90)
             else:
                 # KiCad justifies a global label's text away from its flag: 0 runs right, 90 up, 180 left, 270 down.
-                heading = {0: (1.0, 0.0), 90: (0.0, -1.0), 180: (-1.0, 0.0), 270: (0.0, 1.0)}.get(quarter, (1.0, 0.0))
                 box = flagged_label_bounds(x, y, width, size, heading)
             items.append(GeometryItem(
                 f"{tag}:{index}", K.NET_LABEL, f"{tag}:{index}", box,

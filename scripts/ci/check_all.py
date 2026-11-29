@@ -97,7 +97,21 @@ def build(sheet: str, seeds: str, *, probe: bool) -> dict:
         except (OSError, ValueError, TypeError, AttributeError):
             result["field_collisions"] = None
     result.update(fallback_nets(run_dir))
+    result.update(label_collisions(run_dir))
     return result
+
+
+def label_collisions(run_dir: Path) -> dict:
+    """With ``KICAD_AI_HUB_BLOCKS=1``: how many labels were written on their pin tip although something was in the way
+    (``routing-policy.json``, the label columns' last fallback). Nothing with the switch off."""
+    for folder in sorted((run_dir / "artifacts").glob("schematic-engine-*")):
+        try:
+            columns = json.loads((folder / "routing-policy.json").read_text(encoding="utf-8")).get("label_columns")
+        except (OSError, ValueError):
+            continue
+        if isinstance(columns, dict):
+            return {"label_collisions": len(columns.get("label_collisions") or ())}
+    return {}
 
 
 def fallback_nets(run_dir: Path) -> dict:
@@ -138,14 +152,14 @@ def row(outcome: dict) -> list[str]:
     return [outcome["sheet"], "yes" if outcome["built"] else "NO", str(outcome.get("netlist") or "-"),
             number(outcome.get("wire")), str(outcome.get("corners", "-")), str(outcome.get("crossings", "-")),
             str(outcome.get("throughs", "-")), str(outcome.get("shorts", "-")), str(outcome.get("field_collisions", "-")),
-            str(outcome.get("fallbacks", "-")),
+            str(outcome.get("fallbacks", "-")), str(outcome.get("label_collisions", "-")),
             solve if outcome["built"] or outcome.get("solve_seconds") else "-", number(outcome.get("build_seconds"), 0),
             "" if outcome["built"] else (outcome.get("failure") or "")]
 
 
 def table(outcomes: list[dict]) -> str:
     header = ["sheet", "built", "netlist", "wire mm", "corners", "cross", "through", "short", "fields", "fallback nets",
-              "solve s", "build s", "failure"]
+              "label coll", "solve s", "build s", "failure"]
     rows = [header, *(row(o) for o in outcomes)]
     widths = [max(len(r[i]) for r in rows) for i in range(len(header) - 1)]
     return "\n".join("  ".join(cell.ljust(width) for cell, width in zip(r, widths)) + "  " + r[-1] for r in rows).rstrip()
