@@ -300,6 +300,17 @@ class SupplyBackboneTests(unittest.TestCase):
         self.assertFalse(wired(("R1", "1"), ("R9", "1"), ("TP1", "1")))    # three
         self.assertFalse(wired(("U3", "1")))                                # a three-pin part on another row: another stage
 
+    def test_a_part_hung_from_another_wire_reaching_the_supply_by_its_far_pin_is_a_straggler(self):
+        from backend.schematic.ladder_plan import supply_backbones
+        plan = self.plan([("a#0", ("U1", "U2"))], hangs=[("C1", "+5V", "U2.2"), ("R1", "en", "U1.3"),
+                                                         ("R2", "fb", "U1.4"), ("R3", "ss", "U1.5")])
+        symbols = self.symbols(U1=6, U2=3, C1=2, R1=2, R2=2, R3=2)
+        def wired(*more):
+            nets = [Connection("+5V", (("U1", "2"), ("U2", "2"), ("C1", "1")) + more, style="power")]
+            return "+5V" in supply_backbones(plan, symbols, nets, self.roles())
+        self.assertTrue(wired(("R1", "2"), ("R2", "2")))
+        self.assertFalse(wired(("R1", "2"), ("R2", "2"), ("R3", "2")))
+
     def test_wired_nets_draws_only_the_backbones_as_wires_and_the_plan_round_trips_them(self):
         from backend.schematic.ladder_plan import Backbone, wired_nets
         plan = replace(self.plan([("a#0", ("U1", "U2"))]),
@@ -316,3 +327,36 @@ class SupplyBackboneTests(unittest.TestCase):
         symbols, nets, roles = toy()
         self.assertEqual(plan_and_layout(symbols, nets, roles)[0].backbones, {})
         self.assertEqual(plan_and_layout(symbols, nets, roles, backbones=True)[0], plan_and_layout(symbols, nets, roles)[0])
+
+
+class HangFromBackboneTests(unittest.TestCase):
+    """``hang_from_backbones``: a block that only feeds or only loads a backbone hangs from it."""
+
+    def setUp(self):
+        from backend.schematic.ladder_plan import Backbone
+        from backend.schematic.ladder_roles import Attachment, Roles as RealRoles
+        self.Attachment = Attachment
+        self.symbols = SupplyBackboneTests.symbols(U1=5, D1=2, U2=3, R1=2, LED=2, R2=2)
+        self.backbones = {"+5V": Backbone((("U1", "4"), ("D1", "1"), ("U2", "1"), ("R1", "1")), ("U1", "4"))}
+        self.roles = RealRoles(
+            {"GND": "ground"}, (), {"buck": ("U1",), "diode": ("D1",), "ldo": ("U2",), "led": ("R1",), "pull": ("R2",)},
+            {"LED": Attachment("R1", "n_led", "GND", "ground")}, {}, {}, (), (), chain_rails=("+5V",))
+        self.nets = [
+            Connection("+5V", (("U1", "4"), ("D1", "1"), ("U2", "1"), ("R1", "1"), ("R2", "1")), style="power"),
+            Connection("VBUS", (("D1", "2"),), style="power"),
+            Connection("n_led", (("R1", "2"), ("LED", "1")), style="wire"),
+            Connection("sig", (("R2", "2"), ("U2", "2")), style="wire"),
+            Connection("GND", (("LED", "2"), ("U1", "3")), style="power"),
+        ]
+
+    def test_a_feeder_hangs_above_and_a_load_below_from_the_producing_part(self):
+        from backend.schematic.ladder_plan import hang_from_backbones
+        hung = hang_from_backbones(self.roles, self.symbols, self.nets, self.backbones)
+        self.assertEqual(hung.attachments["D1"], self.Attachment("U1", "+5V", "VBUS", "supply"))
+        self.assertEqual(hung.attachments["R1"], self.Attachment("U1", "+5V", "n_led", "ground"))
+        # a part whose other net reaches another stage stays on its row, as do the multi-pin stages
+        self.assertEqual(sorted(hung.chains), ["buck", "ldo", "pull"])
+
+    def test_without_backbones_nothing_moves(self):
+        from backend.schematic.ladder_plan import hang_from_backbones
+        self.assertIs(hang_from_backbones(self.roles, self.symbols, self.nets, {}), self.roles)

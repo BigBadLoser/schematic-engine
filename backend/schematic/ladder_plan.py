@@ -491,7 +491,7 @@ def supply_backbones(plan: Plan, symbols: Sequence["PlacedSymbol"], nets: Sequen
 
     A power net is a backbone when (1) it has two pins or more and is not ground; (2) it is a chain rail of the roles
     (``Roles.chain_rails``: a supply a block declares that one stage passes to the next); (3) most of its pins lie on one
-    row cluster (a plan row: the parts on it, the parts hung on it and the parts hung from those) and every other pin,
+    row cluster (a plan row: the parts on it and the parts hung on this net from it or from those) and every other pin,
     at most ``BACKBONE_STRAGGLERS`` of them, is on a part of at most ``BACKBONE_STRAGGLER_PINS`` pins.  A part of more
     pins on another row means the supply reappears at another stage, and the net keeps a symbol on every pin.  The
     symbol goes on the net's pin of the first chain part in flow order (the producing pin)."""
@@ -499,20 +499,25 @@ def supply_backbones(plan: Plan, symbols: Sequence["PlacedSymbol"], nets: Sequen
     ground = {name for name, kind in getattr(roles, "rails", {}).items() if kind == "ground"}
     pin_count = {symbol.reference: len(symbol.geometry[symbol.orientation].pins) for symbol in symbols}
     anchors = _anchors(plan)
+    on_row = {ref for row in plan.rows for ref in row.order}
+    hung_on = {(hang.reference, hang.wire) for hang in plan.hangs}
     flow = [ref for group in plan.sequence for ref in group]
     flow += [ref for row in plan.rows if row.kind == "chain" for ref in row.order if ref not in flow]
     found: dict[str, Backbone] = {}
     for net in nets:
         if net.style != "power" or net.net not in chain_rails or net.net in ground or len(net.pins) < 2:
             continue
+        # A pin is on a row cluster where the wire runs: on a part of the row, or on a part hung on this very net.  A part
+        # hung from another wire that reaches the supply by its far pin (a pull-up, a capacitor under another) is not.
+        where = {ref: anchors[ref] for ref, _pin in net.pins
+                 if ref in anchors and (ref in on_row or (ref, net.net) in hung_on)}
         clusters: dict[str, int] = defaultdict(int)
-        for ref, _pin in net.pins:
-            if ref in anchors:
-                clusters[anchors[ref]] += 1
+        for ref in where.values():
+            clusters[ref] += 1
         if not clusters:
             continue
         main = max(clusters, key=lambda name: (clusters[name], name))
-        stragglers = [ref for ref, _pin in net.pins if anchors.get(ref) != main]
+        stragglers = [ref for ref, _pin in net.pins if where.get(ref) != main]
         if len(stragglers) > BACKBONE_STRAGGLERS or any(pin_count.get(ref, 0) > BACKBONE_STRAGGLER_PINS
                                                         for ref in stragglers):
             continue
@@ -520,6 +525,62 @@ def supply_backbones(plan: Plan, symbols: Sequence["PlacedSymbol"], nets: Sequen
                           min(net.pins))
         found[net.net] = Backbone(tuple(net.pins), symbol_pin)
     return dict(sorted(found.items()))
+
+
+def hang_from_backbones(roles: "Roles", symbols: Sequence["PlacedSymbol"], nets: Sequence["Connection"],
+                        backbones: Mapping[str, Backbone]) -> "Roles":
+    """The roles with every block that only feeds or only loads a backbone hung from it instead of standing on a row.
+
+    Such a block's chain is one two-pin part with one pin on a backbone; its other pin is on
+    - a supply net with no other pin on the sheet: the block only feeds the backbone (a diode from an input that goes
+      nowhere else).  It hangs on the supply side of the backbone, above, its feed pin up where its own symbol stands;
+    - or a net whose other pins all belong to parts hung from this part: the block only loads the backbone (an
+      indicator resistor with its LED hung under it).  It hangs below the backbone, its load below it.
+    A part on the row between two pins of the same supply wire is a body the wire must pass; hung, it joins the wire.
+    The part hangs from the backbone's symbol pin (the producing part).  A one-pin part the roles leave in ``other``
+    whose pin is on a backbone (a test point) only loads it too: it hangs from it as a tap.  Returns ``roles`` itself
+    when nothing moves."""
+    from .ladder_roles import Attachment
+
+    pins_of: dict[str, list[tuple[str, str]]] = {net.net: list(net.pins) for net in nets}
+    style = {net.net: net.style for net in nets}
+    pin_count = {symbol.reference: len(symbol.geometry[symbol.orientation].pins) for symbol in symbols}
+    chains = dict(roles.chains)
+    attachments = dict(roles.attachments)
+    for block, chain in sorted(roles.chains.items()):
+        if len(chain) != 1 or pin_count.get(chain[0]) != 2:
+            continue
+        ref = chain[0]
+        joined = [name for name, pins in pins_of.items() if any(r == ref for r, _p in pins)]
+        on = [name for name in joined if name in backbones]
+        if len(joined) != 2 or len(on) != 1:
+            continue
+        wire, other = on[0], next(name for name in joined if name != on[0])
+        host = backbones[wire].symbol_pin[0]
+        if host == ref:
+            continue
+        rest = [r for r, _p in pins_of[other] if r != ref]
+        if style.get(other) == "power" and not rest:
+            side = "supply"                                  # only feeds the backbone
+        elif style.get(other) != "power" and rest and all(
+                r in attachments and attachments[r].host == ref and attachments[r].net == other for r in rest):
+            side = "ground"                                  # only loads it
+        else:
+            continue
+        del chains[block]
+        attachments[ref] = Attachment(host, wire, other, side)
+    # A one-pin part the roles leave aside (a test point) whose pin is on a backbone is a tap on that wire: it hangs from
+    # it, above, instead of standing with the parts nobody places at the end of a long wire.
+    other = list(roles.other)
+    for ref in roles.other:
+        joined = [name for name, pins in pins_of.items() if any(r == ref for r, _p in pins)]
+        if pin_count.get(ref) == 1 and len(joined) == 1 and joined[0] in backbones \
+                and backbones[joined[0]].symbol_pin[0] != ref:
+            attachments[ref] = Attachment(backbones[joined[0]].symbol_pin[0], joined[0], "", "supply")
+            other.remove(ref)
+    if chains == roles.chains and len(other) == len(roles.other):
+        return roles
+    return replace(roles, chains=chains, attachments=dict(sorted(attachments.items())), other=tuple(other))
 
 
 def wired_nets(plan: Plan, nets: Sequence["Connection"]) -> "list[Connection]":
@@ -544,9 +605,23 @@ def plan_and_layout(
     placements = ladder_layout(symbols, nets, roles, text_widths=text_widths or {}, gap_mm=gap_mm,
                                slot_pitch_mm=slot_pitch_mm, record=record)
     plan = plan_from_record(record, symbols, nets)
-    if backbones:
-        plan = replace(plan, backbones=supply_backbones(plan, symbols, nets, roles))
-    return plan, placements
+    if not backbones:
+        return plan, placements
+    found = supply_backbones(plan, symbols, nets, roles)
+    hung = hang_from_backbones(roles, symbols, nets, found)
+    if hung is not roles:
+        # the blocks that only feed or load a backbone hang from it: the layout again, kept when every backbone stays one
+        try:
+            record = LayoutRecord(partial=partial)
+            again = ladder_layout(symbols, nets, hung, text_widths=text_widths or {}, gap_mm=gap_mm,
+                                  slot_pitch_mm=slot_pitch_mm, record=record)
+            replan = plan_from_record(record, symbols, nets)
+            refound = supply_backbones(replan, symbols, nets, hung)
+        except ValueError:
+            refound = {}
+        if set(found) <= set(refound):
+            plan, placements, found = replan, again, refound
+    return replace(plan, backbones=found), placements
 
 
 def plan_from_layout(

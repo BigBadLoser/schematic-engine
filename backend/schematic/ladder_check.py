@@ -138,8 +138,10 @@ def posed(fixture: ladder_fixture.Fixture, placements: Mapping[str, Placement], 
     placed ones when the fixture says so)."""
     symbols = ladder_fixture.apply_placements(fixture.symbols, placements)
     if fixture.others == "row":
-        # a unit of a multi-unit part that the placement put beside its siblings stays there
-        parts = [ref for ref in (*fixture.other, *leftover) if not (split_unit(ref)[1] is not None and ref in placements)]
+        # a unit of a multi-unit part that the placement put beside its siblings stays there, and so does a part the plan
+        # places although the roles left it aside (a test point hung from a supply backbone)
+        parts = [ref for ref in (*fixture.other, *leftover)
+                 if not ((split_unit(ref)[1] is not None or ref in fixture.plan.orientations) and ref in placements)]
         symbols = others_row(symbols, parts, nets=fixture.nets)
     return symbols
 
