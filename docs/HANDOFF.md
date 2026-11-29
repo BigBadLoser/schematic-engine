@@ -140,13 +140,24 @@ two have fixes waiting, the next two a confirmed plan:
   earlier failures; both sheets now fail in routing. uno: the re-solve from the heuristic layout is still spread (parts
   at x ~ 970 mm) and a route crosses #FLG3; work under way on branch `power-pull` (a closeness term in the objective
   for parts joined only by power nets). bitaxe: route SW crosses Q2's body; goes with the router fix below.
-- **Plan agreed 2026-11-29**, after the router patch on branch `router-crossings` (own branches count as own;
-  perpendicular crossings when no clean route exists): (1) a picture review of every building sheet beside its human
-  original, ranking the general causes of what looks wrong; that ranking sets the queue; (2) the router follows the
-  solver's planned wires instead of its own spanning tree (all four remaining failures are in routing, and whether a
-  sheet builds shifts with any change to the objective); (3) reconsider the power-net pull as an always-on term now
-  that the demos are judged by picture (it moved ampac by 5 mm and a corner; today it runs only after a spread solve,
-  which costs uno three solves).
+- **State at the end of 2026-11-29** (main `4721921`; the gate exits 0, 13 of 14, with every switch off). Three
+  strands, each behind a switch that is off by default, each with a design in `docs/specs/` and the owner's decisions
+  at its end:
+  - **Wires** (`router-follows-plan.md`, `KICAD_AI_ROUTE_FROM_PLAN`): steps 1 and 2 merged. On: 13 of 14 build, three
+    nets fall back; the gammas clearly better, opamp and ampac slightly worse, pico two more crossings. Next is step 3
+    (solver wire shapes): nets planned on the same line, the lead-then-drop shape on short nets, room for power
+    symbols. The default flips after that, on the owner's picture review.
+  - **Supply nets** (`supply-backbone.md`, `KICAD_AI_SUPPLY_BACKBONE`): steps 1 and 2 merged (plan and solver only;
+    piaa_power's placement now has the human's structure). The rule was tightened: a part that reaches the supply only
+    by its far pin is a straggler. Step 3 (drawing) waits for the wires strand's default. The five corpus fixtures with
+    backbones hold the switch-on plans.
+  - **Microcontroller sheets** (`hub-blocks.md`, `KICAD_AI_HUB_BLOCKS`; probe in
+    `docs/reviews/2026-11-29-mcu-blocks-probe.md`): steps 1 and 2 merged. Label columns draw; seven of ten probe blocks
+    build; both hub blocks fail in routing because pin-owned parts are placed in or far from the column. Next: steps 3
+    and 4 (roles and solver). Arranging blocks on the sheet has no design yet.
+  Solver-file work runs one branch at a time. bitaxe_power's timeout is inside one power-terminal call (not batching).
+  Still open from the picture review: the always-on power pull, grounds on a common baseline, text placement; and why
+  two sheets differed between Windows and Linux.
 - **Build time:** profiled 2026-11-29 (a sheet takes 1.5 to 4.5 minutes alone). The largest cost on the demos is the
   sandbox's refinement replay `engine_pose` (`scripts/ci/sandbox/sbx/ladder.py`), about 60 s, run twice per demo build
   and again in each check_all probe. Next: run it once and cache it on disk (output must be byte-identical), then make
