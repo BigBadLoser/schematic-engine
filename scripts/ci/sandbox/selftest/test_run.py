@@ -189,6 +189,22 @@ class LadderPlacementTests(unittest.TestCase):
         self.assertEqual(text, "chain a: R1")
 
 
+class RecordedPlacementTests(unittest.TestCase):
+    def test_without_poses_the_engine_is_not_replayed(self):
+        from sbx import ladder
+        symbol = mock.Mock(reference="R1", position=(1.0, 2.0), orientation=mock.Mock(rotation=0, mirror=""))
+        with mock.patch.object(ladder, "find_circuit", return_value=({}, 2, 1, None)), \
+                mock.patch.object(ladder, "engine_pose", return_value=[symbol]) as pose:
+            poses, origin = run.recorded_placement(Path("run"), "demo", "1", with_poses=False)
+            pose.assert_not_called()
+            self.assertEqual(poses, {})
+            self.assertEqual((origin["index"], origin["matches"], origin["pick"]), (1, 2, "1"))
+            poses, same = run.recorded_placement(Path("run"), "demo", "1")
+            pose.assert_called_once()
+            self.assertEqual(poses["R1"]["position"], [1.0, 2.0])
+            self.assertEqual(same, origin)
+
+
 class VenvTests(unittest.TestCase):
     def test_create_venv_produces_the_interpreter_path_the_sandbox_expects(self):
         with tempfile.TemporaryDirectory() as directory:

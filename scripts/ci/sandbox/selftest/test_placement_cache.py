@@ -111,3 +111,105 @@ class PlacementsPathTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+def circuit(**changes):
+    refine = {"solver": "refine", "args": [list(FIXTURE.symbols), list(FIXTURE.nets)], "kwargs": {"reach": {}, "half_widths": None}}
+    refine.update(changes)
+    return {"refine": refine}
+
+
+class PoseKeyTests(unittest.TestCase):
+    """The engine's pose (a replay of the recorded refinement) is cached on the circuit and the source the replay runs."""
+
+    def test_the_same_circuit_has_the_same_key_and_each_input_changes_it(self):
+        base = placement_cache.pose_key(circuit())
+        self.assertEqual(base, placement_cache.pose_key(circuit()))
+        first = FIXTURE.symbols[0]
+        turned = next(o for o in first.geometry if o != first.orientation)
+        changes = (
+            {"args": [[replace(first, orientation=turned), *FIXTURE.symbols[1:]], list(FIXTURE.nets)]},
+            {"args": [list(FIXTURE.symbols), list(FIXTURE.nets)[1:]]},
+            {"kwargs": {"reach": {}, "half_widths": {"a": 1.0}}},
+            {"kwargs": {"reach": {}, "half_widths": None, "extra": 1}},
+        )
+        for change in changes:
+            self.assertNotEqual(placement_cache.pose_key(circuit(**change)), base)
+        other = circuit()
+        other["seed"] = {"solver": "seed", "args": [], "kwargs": {}}
+        self.assertNotEqual(placement_cache.pose_key(other), base)
+
+    def test_the_source_of_every_module_the_replay_runs_changes_the_key(self):
+        needed = {"placement_refinement.py", "orientation.py", "placement_replay.py"}
+        self.assertTrue(needed <= {Path(n).name for n in placement_cache.POSE_SOURCES})
+        with tempfile.TemporaryDirectory() as folder:
+            copies = []
+            for name in placement_cache.POSE_SOURCES:
+                copy = Path(folder) / Path(name).name
+                copy.write_bytes((REPO / name).read_bytes())
+                copies.append(copy)
+            with mock.patch.object(placement_cache.env, "REPO_ROOT", Path(folder)), \
+                    mock.patch.object(placement_cache, "POSE_SOURCES", tuple(c.name for c in copies)):
+                same = placement_cache.pose_key(circuit())
+                for copy in copies:
+                    original = copy.read_bytes()
+                    copy.write_bytes(original + b"\n# changed\n")
+                    self.assertNotEqual(placement_cache.pose_key(circuit()), same, copy.name)
+                    copy.write_bytes(original)
+                self.assertEqual(placement_cache.pose_key(circuit()), same)
+
+    def test_the_replay_imports_nothing_of_the_repo_beyond_the_sources_keyed(self):
+        import ast
+        modules = set()
+        for name in ("backend/schematic/placement_refinement.py", "backend/schematic/orientation.py"):
+            for node in ast.walk(ast.parse((REPO / name).read_text(encoding="utf-8"))):
+                if isinstance(node, ast.ImportFrom) and (node.level or (node.module or "").startswith(("backend", "scripts"))):
+                    modules.add(("." * node.level) + (node.module or ""))
+                elif isinstance(node, ast.Import):
+                    modules.update(a.name for a in node.names if a.name.startswith(("backend", "scripts")))
+        self.assertEqual(modules, {".orientation"})
+
+    def test_a_circuit_without_a_stable_repr_has_no_key(self):
+        with self.assertRaises(ValueError):
+            placement_cache.pose_key(circuit(kwargs={"reach": {"a"}}))
+        with self.assertRaises(ValueError):
+            placement_cache.pose_key(circuit(kwargs={"reach": object()}))
+
+
+class PoseRoundTripTests(unittest.TestCase):
+    def test_stored_symbols_read_back_equal(self):
+        symbols = list(FIXTURE.symbols)
+        with tempfile.TemporaryDirectory() as folder, mock.patch.object(placement_cache, "pose_directory", lambda: Path(folder)):
+            placement_cache.store_pose("abc", symbols)
+            back = placement_cache.load_pose("abc")
+            self.assertEqual(back, symbols)
+            self.assertEqual(repr(back), repr(symbols))
+            self.assertIsNone(placement_cache.load_pose("missing"))
+            (Path(folder) / "torn.pkl").write_bytes(b"not a pickle")
+            self.assertIsNone(placement_cache.load_pose("torn"))
+            (Path(folder) / "other.pkl").write_bytes((Path(folder) / "abc.pkl").read_bytes())
+            self.assertIsNone(placement_cache.load_pose("other"))          # an entry under another key is not this circuit's
+
+    def test_engine_pose_replays_once_then_reads_back_and_the_switch_turns_it_off(self):
+        symbols = list(FIXTURE.symbols)
+        calls = []
+
+        def replay(given, stages):
+            calls.append(stages)
+            return SimpleNamespace(symbols=list(symbols))
+
+        with tempfile.TemporaryDirectory() as folder, mock.patch.object(placement_cache, "pose_directory", lambda: Path(folder)), \
+                mock.patch.object(ladder.placement_replay, "replay", replay), mock.patch.dict(os.environ, {"KICAD_AI_LADDER_CACHE": "1"}):
+            fresh = ladder.engine_pose(circuit())
+            hit = ladder.engine_pose(circuit())
+            self.assertEqual(len(calls), 1)
+            self.assertEqual(hit, fresh)
+            self.assertEqual(repr(hit), repr(fresh))
+            with mock.patch.dict(os.environ, {"KICAD_AI_LADDER_CACHE": "0"}):
+                ladder.engine_pose(circuit())
+            self.assertEqual(len(calls), 2)
+            ladder.engine_pose(circuit(kwargs={"reach": {}, "half_widths": {"a": 2.0}}))      # another circuit: replayed
+            self.assertEqual(len(calls), 3)
+            ladder.engine_pose(circuit(kwargs={"reach": {"a"}}))                                 # no stable repr: replayed, not stored
+            self.assertEqual(len(calls), 4)
+            self.assertEqual(len(list(Path(folder).glob("*.pkl"))), 2)

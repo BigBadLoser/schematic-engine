@@ -18,7 +18,7 @@ for path in (SANDBOX, REPO):
     if str(path) not in sys.path:
         sys.path.insert(0, str(path))
 
-from sbx import ladder  # noqa: E402
+from sbx import ladder, placement_cache  # noqa: E402
 from backend.schematic.intent import NetIntent, PinEndpoint, SchematicIntent, SymbolIntent  # noqa: E402
 from backend.schematic.orientation import Orientation  # noqa: E402
 from backend.schematic.placement_refinement import (  # noqa: E402
@@ -26,6 +26,20 @@ from backend.schematic.placement_refinement import (  # noqa: E402
 )
 
 LEFT, RIGHT = (-1.0, 0.0), (1.0, 0.0)
+
+_POSES = {}
+
+
+def setUpModule():
+    """The tests that replay a stand-in circuit keep its pose in a folder of their own, not in the work folder's pose cache."""
+    _POSES["folder"] = tempfile.TemporaryDirectory()
+    _POSES["patch"] = mock.patch.object(placement_cache, "pose_directory", lambda: Path(_POSES["folder"].name))
+    _POSES["patch"].start()
+
+
+def tearDownModule():
+    _POSES["patch"].stop()
+    _POSES["folder"].cleanup()
 
 
 def two_pin() -> OrientedGeometry:
