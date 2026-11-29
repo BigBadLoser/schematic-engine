@@ -82,6 +82,9 @@ class Roles:
     pairs: tuple[tuple[str, str], ...]
     other: tuple[str, ...]
     lanes: dict[str, Lane] = field(default_factory=dict)      # "<hub>.<pin>" -> the lane from that pin
+    # Supply nets a block declares among its inputs or outputs that consecutive chain parts hold: one stage's output and
+    # the next stage's input.  They are chain nets, so they are not in ``rails``; never ground.  Sorted.
+    chain_rails: tuple[str, ...] = ()
 
 
 HUB_PINS = 6          # a chain part with this many pins or more fans its pins into lanes
@@ -699,6 +702,7 @@ def classify(intent: SchematicIntent, pin_counts: Mapping[str, int]) -> Roles:
         feedback=dict(sorted(feedback.items())),
         pairs=tuple(sorted(pair_set)),
         other=tuple(sorted(set(symbols) - consumed)),
+        chain_rails=tuple(sorted(name for name in chain_rails if rails[name] != "ground")),
     )
     endpoints = {net.name: tuple((ep.reference, ep.pin) for ep in net.endpoints if ep.reference in symbols) for net in nets}
     return attach_to_trunks(assign_lanes(roles, endpoints, pin_counts), endpoints, pin_counts)

@@ -40,6 +40,14 @@ PLACEMENT_ENV = "KICAD_AI_LADDER_PLACEMENT"
 SOLVER_ENV = "KICAD_AI_LADDER_SOLVER"
 SEEDS_ENV = "KICAD_AI_LADDER_SEEDS"          # "7,11,13,17,19": the solver runs once per seed, in processes, and the cheapest placement stands
 HINT_ENV = "KICAD_AI_LADDER_HINT"          # "heuristic": the solver starts from the heuristic placer's layout of the same plan (off: worse on amp and uno_r4_power)
+# "1": supply nets that run through a chain are backbones (``ladder_plan.supply_backbones``), solved as one wire each.
+# Off by default: the real sheet still draws a power symbol on every pin (step 3 of docs/specs/supply-backbone.md), and the
+# solver gives a backbone pin no room for that symbol.
+BACKBONE_ENV = "KICAD_AI_SUPPLY_BACKBONE"
+
+
+def backbones_on() -> bool:
+    return os.environ.get(BACKBONE_ENV, "") == "1"
 
 
 @dataclass
@@ -260,7 +268,11 @@ def _placements(widened: list[Any], nets: list[Any], intent: Any, roles: Any,
             raise RuntimeError(f"{SOLVER_ENV}=cpsat needs backend/schematic/ladder_solve.py: {error}") from error
         from backend.schematic.ladder_plan import plan_and_layout
         # partial: a hung part the heuristic finds no slot for stays in the plan (the solver places it)
-        plan, heuristic = plan_and_layout(widened, nets, roles, text_widths=text_widths(intent), partial=True)
+        plan, heuristic = plan_and_layout(widened, nets, roles, text_widths=text_widths(intent), partial=True,
+                                          backbones=backbones_on())
+        if plan.backbones:
+            from backend.schematic.ladder_plan import wired_nets
+            nets = wired_nets(plan, nets)
         # the heuristic placer's layout of the same plan can be the solver's starting hint (never a constraint)
         hint = heuristic if os.environ.get(HINT_ENV, "") == "heuristic" and heuristic else None
         seeds = tuple(int(v) for v in os.environ.get(SEEDS_ENV, "").replace(",", " ").split()) or None
@@ -769,7 +781,10 @@ def fixture_document(
     intent = expand_for(symbols, intent)
     roles = roles_for(symbols, intent)
     widths = text_widths(intent)
-    plan, placed = plan_and_layout(widened, nets, roles, text_widths=widths, partial=True)
+    plan, placed = plan_and_layout(widened, nets, roles, text_widths=widths, partial=True, backbones=backbones_on())
+    if plan.backbones:
+        from backend.schematic.ladder_plan import wired_nets
+        nets = wired_nets(plan, nets)
     return ladder_fixture.build_document(
         name, plan, widened, nets, placed, reach=reach, half_widths=half_widths, text_widths=widths, roles=roles,
         roles_summary=roles_summary(roles), others=others, source=source,

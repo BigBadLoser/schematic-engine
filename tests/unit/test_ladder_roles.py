@@ -255,10 +255,14 @@ class LadderRoleTests(unittest.TestCase):
         self.assertEqual(roles.attachments["C1"], Attachment("U1", "+5V", "GND", "ground"))
         self.assertEqual(roles.attachments["C2"], Attachment("U2", "+3V3", "GND", "ground"))
         self.assertEqual(roles.other, ())
+        # the roles expose them, sorted: the plan draws such a supply as one wire (``ladder_plan.supply_backbones``)
+        self.assertEqual(roles.chain_rails, ("+3V3", "+5V"))
         # a rail no block declares stays a rail
         undeclared = SchematicIntent(symbols=intent.symbols, nets=intent.nets,
                                      blocks=(FunctionalBlockIntent("buck", ("V1", "U1")), FunctionalBlockIntent("ldo", ("U2", "C1", "C2"))))
-        self.assertIn("+5V", classify(undeclared, {"V1": 2, "U1": 3, "U2": 3, "C1": 2, "C2": 2}).rails)
+        plain = classify(undeclared, {"V1": 2, "U1": 3, "U2": 3, "C1": 2, "C2": 2})
+        self.assertIn("+5V", plain.rails)
+        self.assertEqual(plain.chain_rails, ())
 
     def test_a_block_that_passes_nothing_on_is_ordered_after_those_that_do(self):
         intent = SchematicIntent(

@@ -125,6 +125,13 @@ class Column:
 
 
 @dataclass(frozen=True)
+class Backbone:
+    """A supply net drawn as one wire carrying one power symbol, instead of a symbol on every pin."""
+    pins: tuple[tuple[str, str], ...]   # every (reference, pin) of the net
+    symbol_pin: tuple[str, str]         # where the one symbol goes: the net's pin on its first chain part in flow order
+
+
+@dataclass(frozen=True)
 class Plan:
     rows: tuple[Row, ...]
     hangs: tuple[Hang, ...]
@@ -135,6 +142,8 @@ class Plan:
     # Not in the section 4b sketch: per placed group, its chain parts left to right in one sequence across the row steps.
     # A stepped chain is several rows, and a row's ``order`` alone does not say which row's parts lie further right.
     sequence: tuple[tuple[str, ...], ...] = ()
+    # Supply nets drawn as one wire (see ``supply_backbones``); written to JSON only when there are any.
+    backbones: dict[str, Backbone] = field(default_factory=dict)
 
     # JSON ----------------------------------------------------------------------------------------------------------
 
@@ -152,6 +161,8 @@ class Plan:
             "orientations": {ref: _orientation_json(o) for ref, o in sorted(self.orientations.items())},
             "pins": dict(sorted(self.pins.items())),
             "sequence": [list(group) for group in self.sequence],
+            **({"backbones": {net: {"pins": [list(pin) for pin in b.pins], "symbol_pin": list(b.symbol_pin)}
+                              for net, b in sorted(self.backbones.items())}} if self.backbones else {}),
         }
 
     @classmethod
@@ -172,6 +183,8 @@ class Plan:
             orientations={ref: _orientation(o) for ref, o in data["orientations"].items()},
             pins=dict(data["pins"]),
             sequence=tuple(tuple(group) for group in data.get("sequence", ())),
+            backbones={net: Backbone(tuple((ref, pin) for ref, pin in b["pins"]), tuple(b["symbol_pin"]))
+                       for net, b in data.get("backbones", {}).items()},
         )
 
     def dumps(self) -> str:
@@ -199,6 +212,9 @@ class Plan:
         for column in self.columns:
             lines.append(f"column from {column.pin or '(margin)'}: " + " ".join(
                 f"{ref}@{turn(o)}" for ref, o in zip(column.order, column.orientations)))
+        for net, backbone in sorted(self.backbones.items()):
+            lines.append(f"backbone {net}: symbol at {'.'.join(backbone.symbol_pin)}, "
+                         + " ".join(f"{ref}.{pin}" for ref, pin in backbone.pins))
         return "\n".join(lines)
 
 
@@ -446,20 +462,91 @@ def plan_from_record(record: LayoutRecord, symbols: Sequence["PlacedSymbol"], ne
     )
 
 
+# ---------------------------------------------------------------------------------------------------------------------
+# supply backbones
+
+BACKBONE_STRAGGLERS = 2          # pins of a backbone that may lie off its row cluster
+BACKBONE_STRAGGLER_PINS = 2      # ... each on a part of at most this many pins
+
+
+def _anchors(plan: Plan) -> dict[str, str]:
+    """The plan row each part belongs to: the row it sits on, or the row of the part it hangs from (followed through
+    hangs of hangs).  Parts in spans, columns or no structure have none."""
+    on_row = {ref: row.name for row in plan.rows for ref in row.order}
+    host_of = {hang.reference: hang.host.rsplit(".", 1)[0] if "." in hang.host else hang.host for hang in plan.hangs}
+    found: dict[str, str] = {}
+    for ref in plan.orientations:
+        seen, at = set(), ref
+        while at not in on_row and at in host_of and at not in seen:
+            seen.add(at)
+            at = host_of[at]
+        if at in on_row:
+            found[ref] = on_row[at]
+    return found
+
+
+def supply_backbones(plan: Plan, symbols: Sequence["PlacedSymbol"], nets: Sequence["Connection"],
+                     roles: "Roles") -> dict[str, Backbone]:
+    """The supply nets the plan draws as one wire with one power symbol (a backbone), by net.
+
+    A power net is a backbone when (1) it has two pins or more and is not ground; (2) it is a chain rail of the roles
+    (``Roles.chain_rails``: a supply a block declares that one stage passes to the next); (3) most of its pins lie on one
+    row cluster (a plan row: the parts on it, the parts hung on it and the parts hung from those) and every other pin,
+    at most ``BACKBONE_STRAGGLERS`` of them, is on a part of at most ``BACKBONE_STRAGGLER_PINS`` pins.  A part of more
+    pins on another row means the supply reappears at another stage, and the net keeps a symbol on every pin.  The
+    symbol goes on the net's pin of the first chain part in flow order (the producing pin)."""
+    chain_rails = set(getattr(roles, "chain_rails", ()))
+    ground = {name for name, kind in getattr(roles, "rails", {}).items() if kind == "ground"}
+    pin_count = {symbol.reference: len(symbol.geometry[symbol.orientation].pins) for symbol in symbols}
+    anchors = _anchors(plan)
+    flow = [ref for group in plan.sequence for ref in group]
+    flow += [ref for row in plan.rows if row.kind == "chain" for ref in row.order if ref not in flow]
+    found: dict[str, Backbone] = {}
+    for net in nets:
+        if net.style != "power" or net.net not in chain_rails or net.net in ground or len(net.pins) < 2:
+            continue
+        clusters: dict[str, int] = defaultdict(int)
+        for ref, _pin in net.pins:
+            if ref in anchors:
+                clusters[anchors[ref]] += 1
+        if not clusters:
+            continue
+        main = max(clusters, key=lambda name: (clusters[name], name))
+        stragglers = [ref for ref, _pin in net.pins if anchors.get(ref) != main]
+        if len(stragglers) > BACKBONE_STRAGGLERS or any(pin_count.get(ref, 0) > BACKBONE_STRAGGLER_PINS
+                                                        for ref in stragglers):
+            continue
+        symbol_pin = next(((ref, pin) for part in flow for ref, pin in sorted(net.pins) if ref == part),
+                          min(net.pins))
+        found[net.net] = Backbone(tuple(net.pins), symbol_pin)
+    return dict(sorted(found.items()))
+
+
+def wired_nets(plan: Plan, nets: Sequence["Connection"]) -> "list[Connection]":
+    """``nets`` with every backbone of the plan drawn as a wire (``style="wire"``): the solver then gives it wire length
+    and crossings, and no stub or symbol room per pin.  Other nets are returned as they are."""
+    return [replace(net, style="wire", facing=None) if net.net in plan.backbones else net for net in nets]
+
+
 def plan_and_layout(
     symbols: Sequence["PlacedSymbol"], nets: Sequence["Connection"], roles: "Roles", *,
     text_widths: Mapping[str, float] | None = None, gap_mm: float = 2.54, slot_pitch_mm: float = 7.62,
-    partial: bool = False,
+    partial: bool = False, backbones: bool = False,
 ) -> tuple[Plan, "dict[str, Placement]"]:
     """The plan the heuristic placer follows and the placements it makes from it (the placements are its own business).
 
-    With ``partial`` a hung part the placer finds no slot for does not stop it: it is in the plan, not in the placements."""
+    With ``partial`` a hung part the placer finds no slot for does not stop it: it is in the plan, not in the placements.
+    With ``backbones`` the plan records its supply backbones (``supply_backbones``); the caller draws them as wires
+    with ``wired_nets``."""
     from .ladder_layout import ladder_layout
 
     record = LayoutRecord(partial=partial)
     placements = ladder_layout(symbols, nets, roles, text_widths=text_widths or {}, gap_mm=gap_mm,
                                slot_pitch_mm=slot_pitch_mm, record=record)
-    return plan_from_record(record, symbols, nets), placements
+    plan = plan_from_record(record, symbols, nets)
+    if backbones:
+        plan = replace(plan, backbones=supply_backbones(plan, symbols, nets, roles))
+    return plan, placements
 
 
 def plan_from_layout(

@@ -58,6 +58,20 @@ class FixtureFileTests(unittest.TestCase):
         self.assertEqual(names[names.index("VREF") - 1], "U5:2#0")
         self.assertEqual(next(row for row in plan.rows if row.name == "trrs_in#0").above, "VREF")
 
+    def test_the_supply_backbones_of_the_fixtures_and_their_nets_drawn_as_wires(self):
+        # docs/specs/supply-backbone.md section 1: the chain rails on one row cluster, at most two small stragglers
+        expected = {"bms_supply": {"+3V3"}, "piaa_power": {"+24V", "+3V3", "+5V"}, "pmod_hv": {"+5V"},
+                    "tally_power": {"+3V3"}, "uno_r4_power": {"+3.3V", "+5V", "VDD"}}
+        for name in (*DEMOS, *CORPUS):
+            fixture = ladder_fixture.load_fixture(FIXTURES / f"{name}.json")
+            with self.subTest(name):
+                self.assertEqual(set(fixture.plan.backbones), expected.get(name, set()))
+                styles = {net.net: net.style for net in fixture.nets}
+                for net, backbone in fixture.plan.backbones.items():
+                    self.assertEqual(styles[net], "wire")
+                    self.assertIn(backbone.symbol_pin, backbone.pins)
+        self.assertEqual(ladder_fixture.load_fixture(FIXTURES / "piaa_power.json").plan.backbones["+5V"].symbol_pin, ("U9", "4"))
+
     def test_every_planned_part_has_a_place_in_the_baseline(self):
         # A part the heuristic finds no slot for is left out of the plan (it is in no structure), so a baseline never lacks a
         # part the plan has. (tally_timecode's R21 once had no slot; with its test points as taps it has.)
