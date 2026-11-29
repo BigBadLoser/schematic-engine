@@ -26,7 +26,7 @@ from backend.kicad.mcp_client import McpHttpClient
 from backend.kicad.netlist import KiCadCliNetlistExporter
 from backend.kicad.service import KiCadService
 
-from . import timing
+from . import planned_wires, timing
 from .designators import split_unit, unit_reference
 from .field_placement import plan_fields
 from .intent import NetIntent, PinEndpoint, SchematicIntent
@@ -92,6 +92,7 @@ TIMED_TOOLS: dict[str, str] = {
     "sch_normalize_power_orientation": "power_flags",
     "sch_add_pin_labels": "labels", "sch_add_pin_net_labels": "labels", "sch_resolve_label_overlaps": "labels",
     "sch_add_missing_junctions": "junctions",
+    "sch_draw_planned_wires": "planned_wires",
     "sch_visual_qa": "checks", "schematic_connectivity_gate": "checks", "run_erc": "checks",
     "sch_cosmetic_score": "checks",
 }
@@ -495,6 +496,93 @@ class DirectWorkflow:
             moved.append(reference)
         return moved
 
+    def _draw_planned_wires(
+        self, root: Path, schematic_file: Path, intent: SchematicIntent, riding_flags: list[str],
+        labelled: Any, routes: list[dict[str, Any]],
+    ) -> tuple[dict[str, str], dict[str, Any]]:
+        """Draw the solver's wires (``self._planned_wires``) in one batched, validated write (``sch_draw_planned_wires``).
+
+        Returns, for every wire net, where its wire comes from: ``"solver_plan"``, or ``"fallback:<reason>"`` when the
+        router is to draw it (no plan for it, its plan names other pins than the net has, or the plan failed the
+        server's validation), and a summary for ``routing-policy.json``. A fallback is a sign of a plan or solver defect,
+        counted and reported, not a silent repair."""
+        planned = self._planned_wires or {}
+        sources: dict[str, str] = {}
+        payload: list[dict[str, Any]] = []
+        # A power flag on a wire net is not in the solver's plan: it stays out of the validation and rides on the
+        # planned wire afterwards (sch_attach_power_flags), as a supply's flag rides on its terminal's wire.
+        flags_of: dict[str, list[str]] = {}
+        hosts_of: dict[str, list[str]] = {}
+        for net in intent.all_nets:
+            if net.kind in {"power", "ground"} or labelled(net) or len(net.endpoints) < 2:
+                continue
+            semantic = [e for e in net.endpoints if not _is_authoring_auxiliary(intent, e.reference)]
+            flags_of[net.name] = [e.reference for e in net.endpoints if _is_authoring_auxiliary(intent, e.reference)]
+            hosts_of[net.name] = [e.token for e in semantic]
+            plan = planned.get(net.name)
+            if plan is None:
+                sources[net.name] = "fallback:no_plan"
+                continue
+            if set(plan["tips"]) != {endpoint.token for endpoint in semantic}:
+                sources[net.name] = "fallback:plan_pins_differ"
+                continue
+            payload.append({
+                "net": net.name,
+                "tips": {token: list(point) for token, point in sorted(plan["tips"].items())},
+                "routes": [[list(point) for point in route] for route in plan["routes"]],
+            })
+        result: dict[str, Any] = {}
+        if payload:
+            try:
+                wire_flags = sorted({flag for item in payload for flag in flags_of[item["net"]]})
+                keep_clear = list(getattr(self, "_planned_keep_clear", None) or [])
+                result = self._write(
+                    root, schematic_file, "sch_draw_planned_wires",
+                    {"nets": payload, "ignore_references": sorted({*riding_flags, *wire_flags}),
+                     **({"keep_clear": keep_clear} if keep_clear else {})},
+                )
+                self._assert_authoring_result("Planned wires", result)
+            except Exception as error:     # the tool failing sends every planned net to the router
+                result = {"error": f"{type(error).__name__}: {error}"[:300]}
+            routes.append(result)
+            drawn = {str(item.get("net")) for item in result.get("drawn", ()) if isinstance(item, dict)}
+            reasons = {str(item.get("net")): str(item.get("reason")) for item in result.get("rejected", ())
+                       if isinstance(item, dict)}
+            for item in payload:
+                name = item["net"]
+                if name in drawn:
+                    sources[name] = "solver_plan"
+                else:
+                    reason = reasons.get(name) or ("tool_error" if "error" in result else "not_drawn")
+                    sources[name] = f"fallback:{reason}"
+        flags = [{"reference": flag, "hosts": hosts_of[net]}
+                 for net, source in sorted(sources.items()) if source == "solver_plan" for flag in flags_of[net]]
+        stranded: dict[str, list[str]] = {}
+        if flags:
+            try:
+                attached = self._write(root, schematic_file, "sch_attach_power_flags", {"flags": flags})
+            except Exception as error:     # a flag that cannot ride is wired to its net by the router
+                attached = {"attached": [], "unplaced": [f["reference"] for f in flags], "error": str(error)[:300]}
+            routes.append(attached)
+            unplaced = set(attached.get("unplaced", ()))
+            for net, source in sources.items():
+                if source == "solver_plan" and unplaced & set(flags_of[net]):
+                    stranded[net] = sorted(unplaced & set(flags_of[net]))
+        self._planned_stranded_flags = stranded
+        fallbacks = {net: source for net, source in sorted(sources.items()) if source != "solver_plan"}
+        summary = {
+            "switch": planned_wires.ROUTE_FROM_PLAN_ENV,
+            "translation": result.get("translation"),
+            "drawn": sorted(net for net, source in sources.items() if source == "solver_plan"),
+            "fallbacks": fallbacks,
+            "text_warnings": result.get("text_warnings", []),
+            "flags_on_planned_wires": [f["reference"] for f in flags],
+            "flags_wired_by_router": stranded,
+            "keep_clear": list(getattr(self, "_planned_keep_clear", None) or []),
+            **({"error": result["error"]} if "error" in result else {}),
+        }
+        return sources, summary
+
     def _route_semantic_nets(
         self,
         root: Path,
@@ -650,6 +738,16 @@ class DirectWorkflow:
         riding_flags = self._power_flags_that_ride(intent)
         terminal_options = {"ignore_references": riding_flags} if riding_flags else {}
 
+        # With KICAD_AI_ROUTE_FROM_PLAN=1 the solver's own wires go on the sheet first, before the labels and the
+        # terminals (which then keep clear of them); the router below draws only the nets they leave. Off, nothing
+        # here runs.
+        plan_sources: dict[str, str] | None = None
+        planned_summary: dict[str, Any] | None = None
+        if planned_wires.enabled() and getattr(self, "_planned_wires", None):
+            plan_sources, planned_summary = self._draw_planned_wires(
+                root, schematic_file, intent, riding_flags, labelled, routes,
+            )
+
         # A label wants a straight run beside its pin and its text clear of everything; a power symbol can hang
         # from a stub that turns. So the labels get their stubs first, and the power symbols find the room that
         # is left (the MCU's UART labels stood on end because a ground symbol had taken their corridor).
@@ -786,10 +884,20 @@ class DirectWorkflow:
                 selected = "wire"
                 reason = "auto_local_partition"
 
+            source = plan_sources.get(net.name) if plan_sources is not None and selected == "wire" else None
             if selected == "label":
                 label_net(net, endpoints)
-            else:
+            elif source != "solver_plan":
                 wire_net(net, endpoints)
+            else:
+                # a flag that found no place on its planned wire is wired to the net's first pin by the router
+                hub = next(e for e in endpoints if not _is_authoring_auxiliary(intent, e.reference))
+                for flag in (getattr(self, "_planned_stranded_flags", None) or {}).get(net.name, ()):
+                    pin = next(e.pin for e in endpoints if e.reference == flag)
+                    pending_local_connections.append({
+                        "id": f"{net.name}:{hub.token}->{flag}.{pin}", "net": net.name,
+                        "ref1": hub.reference, "pin1": hub.pin, "ref2": flag, "pin2": pin,
+                    })
 
             decisions.append(
                 {
@@ -802,6 +910,7 @@ class DirectWorkflow:
                     "blocks": sorted(block for block in blocks if block),
                     "partitions": [],
                     "endpoints": [endpoint.token for endpoint in endpoints],
+                    **({"routing_engine": source} if source is not None else {}),
                 }
             )
 
@@ -862,6 +971,7 @@ class DirectWorkflow:
                     },
                     "decisions": decisions,
                     "text_normalization": text_normalization,
+                    **({"planned_wires": planned_summary} if planned_summary is not None else {}),
                 },
                 indent=2,
                 sort_keys=True,

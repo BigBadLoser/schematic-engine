@@ -53,6 +53,22 @@ class CompareTests(unittest.TestCase):
         self.assertEqual(check_all.record({"sheet": "b", "built": False, "failure": "x"}), {"built": False, "known_failure": "x"})
         self.assertEqual(check_all.record(built("a", corners=3, field_collisions=0))["crossings"], 0)
 
+    def test_fallback_nets_are_counted_from_the_routing_policy_with_the_switch_on(self):
+        import json
+        import tempfile
+        with tempfile.TemporaryDirectory() as directory:
+            run = Path(directory)
+            folder = run / "artifacts" / "schematic-engine-a"
+            folder.mkdir(parents=True)
+            (folder / "routing-policy.json").write_text(json.dumps({"decisions": []}), encoding="utf-8")
+            self.assertEqual(check_all.fallback_nets(run), {})                 # switch off: no column value
+            (folder / "routing-policy.json").write_text(json.dumps({"planned_wires": {
+                "drawn": ["A", "B"], "fallbacks": {"C": "fallback:no_plan"}}}), encoding="utf-8")
+            found = check_all.fallback_nets(run)
+        self.assertEqual(found["fallbacks"], 1)
+        self.assertEqual(found["fallback_reasons"], {"C": "fallback:no_plan"})
+        self.assertIn("fallback nets", check_all.table([{**built("a"), **found}]).splitlines()[0])
+
     def test_the_sheets_are_the_four_demos_and_the_ten_corpus_circuits(self):
         self.assertEqual(len(check_all.SHEETS), 14)
         self.assertEqual(check_all.DEMO_PICKS, {"demo_buck": 7, "demo_lm317": 5, "demo_opamp": 11, "demo_ampac": 5})

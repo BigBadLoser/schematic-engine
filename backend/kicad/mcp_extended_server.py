@@ -1219,6 +1219,59 @@ def build_extended_server(profile: str = "schematic_authoring"):
         )
 
     @server.tool()
+    async def sch_draw_planned_wires(
+        nets: list[dict[str, Any]],
+        ignore_references: list[str] | None = None,
+        keep_clear: list[dict[str, Any]] | None = None,
+    ) -> str:
+        """Draw the solver's planned wires, validated, in one transaction (``backend.schematic.planned_wires``).
+
+        ``keep_clear`` (``[{"point": [x, y], "label": "B1.4"}]``) are pin tips whose terminal found no exit on an earlier
+        try: a net passing near one is left to the router.
+
+        ``nets`` is ``[{"net", "tips": {"U1.3": [x, y]}, "routes": [[[x, y], ...]]}]`` in the solver's frame. The
+        translation to the sheet is found from the pin tips; each net is checked with the router's predicates (bodies,
+        foreign pins, conductors already drawn, measured text) against the sheet and the nets accepted before it. The
+        accepted nets are written in one transaction with MCP Pro's ``wire_block``, unsnapped (the solver's coordinates
+        are not all on the grid). ``ignore_references`` names symbols that are not obstacles (power flags that ride on a
+        wire afterwards). Returns the translation, the nets drawn with their segments, and the rejected nets with a reason.
+        """
+        from kicad_mcp.tools.schematic import wire_block
+        from backend.schematic import planned_wires
+        from backend.schematic.field_placement import routing_text_obstacles
+        from backend.schematic.kicad_geometry import measured_scene_from_kicad
+
+        schematic = _get_schematic_file()
+        scene, _coverage = measured_scene_from_kicad(schematic)
+        text_scene = routing_text_obstacles(scene, bool(layout_clearances["tight_terminals"]))
+        view = planned_wires.sheet_view(scene, text_scene, ignore_references or ())
+        given: dict[str, dict[str, Any]] = {}
+        for entry in nets:
+            name = str(entry.get("net", "")).strip()
+            if not name or not entry.get("tips") or not entry.get("routes"):
+                raise ValueError("planned wire entries need net, tips and routes")
+            given[name] = {
+                "tips": {str(t): (float(p[0]), float(p[1])) for t, p in entry["tips"].items()},
+                "routes": [[(float(x), float(y)) for x, y in route] for route in entry["routes"]],
+            }
+
+        def write(batch: list[tuple[str, Any]]) -> None:
+            blocks = [wire_block(a[0], a[1], b[0], b[1]) for _net, (a, b) in batch]
+
+            def mutator(current: str) -> str:
+                updated = current
+                for block in blocks:
+                    updated = _append_before_sheet_instances(updated, block)
+                return updated
+
+            _transactional_write_to_schematic(mutator)
+
+        clear = [((float(item["point"][0]), float(item["point"][1])), str(item.get("label", "")))
+                 for item in keep_clear or ()]
+        drawing = planned_wires.draw(given, view, write, clear)
+        return json.dumps(drawing.to_dict(), sort_keys=True)
+
+    @server.tool()
     async def sch_add_pin_power_terminals(
         connections: list[dict[str, Any]],
         clearance_mm: float = 3.81,
@@ -5847,6 +5900,7 @@ def build_extended_server(profile: str = "schematic_authoring"):
         allowed.add("sch_place_node_cluster")
         allowed.add("sch_place_relation_band")
         allowed.add("sch_route_relation_connection")
+        allowed.add("sch_draw_planned_wires")
         allowed.add("sch_set_layout_clearances")
         allowed.add("sch_add_pin_net_labels")
         allowed.add("sch_add_wire_labels")
