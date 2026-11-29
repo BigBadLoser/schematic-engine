@@ -306,7 +306,7 @@ class PositionSourceTests(unittest.TestCase):
             ladder.ladder_pose(symbols(), [], intent())
 
     def test_the_cpsat_switch_runs_the_plan_through_the_solver_and_reports_its_status(self):
-        plan, seen = object(), []
+        plan, seen = SimpleNamespace(backbones=()), []
 
         def solve(given_plan, widened, nets, hint=None, seeds=None):
             seen.append((given_plan, [s.reference for s in widened]))
@@ -334,7 +334,7 @@ class PositionSourceTests(unittest.TestCase):
 
         injected = {**self.injected, "backend.schematic.ladder_solve": SimpleNamespace(legalise_with_status=solve)}
         with mock.patch.dict(sys.modules, injected), self.environment(SOLVER="cpsat"), \
-                mock.patch("backend.schematic.ladder_plan.plan_and_layout", return_value=(object(), layout)):
+                mock.patch("backend.schematic.ladder_plan.plan_and_layout", return_value=(SimpleNamespace(backbones=()), layout)):
             ladder.ladder_pose(symbols(), [], intent())
             with mock.patch.dict(os.environ, {ladder.HINT_ENV: "heuristic"}):
                 ladder.ladder_pose(symbols(), [], intent())
@@ -349,7 +349,7 @@ class PositionSourceTests(unittest.TestCase):
 
         injected = {**self.injected, "backend.schematic.ladder_solve": SimpleNamespace(legalise_with_status=solve)}
         with mock.patch.dict(sys.modules, injected), self.environment(SOLVER="cpsat"), \
-                mock.patch("backend.schematic.ladder_plan.plan_and_layout", return_value=(object(), {})):
+                mock.patch("backend.schematic.ladder_plan.plan_and_layout", return_value=(SimpleNamespace(backbones=()), {})):
             ladder.ladder_pose(symbols(), [], intent())
             with mock.patch.dict(os.environ, {ladder.SEEDS_ENV: "7,11, 13"}):
                 ladder.ladder_pose(symbols(), [], intent())
@@ -364,7 +364,7 @@ class PositionSourceTests(unittest.TestCase):
 
         injected = {**self.injected, "backend.schematic.ladder_solve": SimpleNamespace(legalise_with_status=solve)}
         with mock.patch.dict(sys.modules, injected), self.environment(SOLVER="cpsat"), \
-                mock.patch("backend.schematic.ladder_plan.plan_and_layout", return_value=(object(), {})):
+                mock.patch("backend.schematic.ladder_plan.plan_and_layout", return_value=(SimpleNamespace(backbones=()), {})):
             result = ladder.ladder_pose(symbols(), [], intent())
         self.assertEqual(result.wires, {"N1": ["drawn"]})
         seen = []
