@@ -51,8 +51,8 @@ class LadderSolveTests(unittest.TestCase):
         wires = [Connection("ab", (("A", "2"), ("B", "1"))), Connection("cd", (("C", "2"), ("D", "1")))]
         p = plan(symbols, [row("r1", ["A", "B"]), row("r2", ["C", "D"])], pins={"A": "A.2", "B": "B.1", "C": "C.2", "D": "D.1"})
         gaps = []
-        for nets in (wires, [*wires, Connection("VCC", (("A", "1"), ("C", "1")), style="power")]):
-            result = legalise(p, symbols, nets)
+        for nets, pull in ((wires, False), ([*wires, Connection("VCC", (("A", "1"), ("C", "1")), style="power")], True)):
+            result = legalise(p, symbols, nets, power_pull=pull)
             gaps.append(abs(result["A"].position[0] - result["C"].position[0]) +
                         abs(result["A"].position[1] - result["C"].position[1]))
         self.assertLessEqual(gaps[1], gaps[0])
