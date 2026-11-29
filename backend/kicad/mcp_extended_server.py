@@ -52,6 +52,273 @@ def failure_with_repair_counts(failure: ValueError, rerouted: int, repaired: int
     return ValueError(f"{failure} (after {rerouted} reroute, {repaired} diagonal repairs)")
 
 
+# The recovery route prices a crossing far above any length, so it takes the fewest crossings first, then the shortest;
+# a bend is only a tie-break between routes of equal length.
+PRICED_CROSSING_COST = 1.0e6
+_PRICED_BEND_COST = 0.01
+_PRICED_CLEARANCE_COST = 2.0
+
+_Point = tuple[float, float]
+_Box = tuple[float, float, float, float]
+
+
+def route_with_priced_crossings(
+    start: _Point,
+    end: _Point,
+    *,
+    grid: float,
+    bodies: list[_Box] | tuple[_Box, ...] = (),
+    closed_boxes: list[_Box] | tuple[_Box, ...] = (),
+    soft_boxes: list[_Box] | tuple[_Box, ...] = (),
+    wires: list[tuple[_Point, _Point]] | tuple[tuple[_Point, _Point], ...] = (),
+    forbidden_points: list[_Point] | tuple[_Point, ...] = (),
+    start_outward: _Point | None = None,
+    end_outward: _Point | None = None,
+    from_pins: bool = False,
+    margin_steps: int = 40,
+) -> tuple[tuple[_Point, ...], int] | None:
+    """An orthogonal grid route from ``start`` to ``end`` that may cross a wire it cannot avoid.
+
+    The route crosses a wire only at right angles in the interior of both: never at a wire's end or bend, never with a
+    bend of its own on the wire, never along it. It never enters the open interior of a body, never touches a closed
+    box (measured text) or a forbidden point (another pin), and pays for each step inside a soft box (clearance).
+    ``start_outward`` and ``end_outward`` are the ways the pins at the ends point (their stubs run from the pin out to
+    ``start`` and ``end``): the route may turn at an end but never double back over its stub. With
+    ``from_pins`` the ends are the pin tips themselves and the route runs straight along each pin there. The cost is
+    crossings first, then length, then bends. Returns the corner points and the number of crossings, or None.
+    """
+    import heapq
+
+    def idx(value: float) -> int:
+        return int(round(value / grid))
+
+    si, sj = idx(start[0]), idx(start[1])
+    ei, ej = idx(end[0]), idx(end[1])
+    if abs(si * grid - start[0]) > 1e-4 or abs(sj * grid - start[1]) > 1e-4:
+        return None
+    if abs(ei * grid - end[0]) > 1e-4 or abs(ej * grid - end[1]) > 1e-4:
+        return None
+    lo_i, hi_i = min(si, ei) - margin_steps, max(si, ei) + margin_steps
+    lo_j, hi_j = min(sj, ej) - margin_steps, max(sj, ej) + margin_steps
+
+    eps = 1e-6
+    blocked_steps: set[tuple[int, int, int]] = set()   # (i, j, axis): the step from (i, j) to (i+1, j) or (i, j+1)
+    soft_steps: dict[tuple[int, int, int], float] = {}
+    blocked_nodes: set[tuple[int, int]] = set()
+
+    def box_range(box: _Box) -> tuple[int, int, int, int]:
+        left, top, right, bottom = box
+        return (
+            max(lo_i, int(left // grid) - 1), min(hi_i, int(right // grid) + 1),
+            max(lo_j, int(top // grid) - 1), min(hi_j, int(bottom // grid) + 1),
+        )
+
+    def open_steps(box: _Box):
+        """Steps that run through the open interior of the box (a run along its edge does not)."""
+        left, top, right, bottom = box
+        i0, i1, j0, j1 = box_range(box)
+        for i in range(i0, i1 + 1):
+            for j in range(j0, j1 + 1):
+                x, y = i * grid, j * grid
+                if top + eps < y < bottom - eps and x + grid > left + eps and x < right - eps:
+                    yield (i, j, 0)
+                if left + eps < x < right - eps and y + grid > top + eps and y < bottom - eps:
+                    yield (i, j, 1)
+
+    for box in bodies:
+        blocked_steps.update(open_steps(box))
+    for box in soft_boxes:
+        for step in open_steps(box):
+            soft_steps[step] = _PRICED_CLEARANCE_COST * grid
+    for box in closed_boxes:
+        left, top, right, bottom = box
+        i0, i1, j0, j1 = box_range(box)
+        for i in range(i0, i1 + 1):
+            for j in range(j0, j1 + 1):
+                x, y = i * grid, j * grid
+                if left - eps <= x <= right + eps and top - eps <= y <= bottom + eps:
+                    blocked_nodes.add((i, j))
+                if top - eps <= y <= bottom + eps and x + grid >= left - eps and x <= right + eps:
+                    blocked_steps.add((i, j, 0))
+                if left - eps <= x <= right + eps and y + grid >= top - eps and y <= bottom + eps:
+                    blocked_steps.add((i, j, 1))
+    for px, py in forbidden_points:
+        pi, pj = idx(px), idx(py)
+        if abs(pi * grid - px) < 1e-4 and abs(pj * grid - py) < 1e-4:
+            blocked_nodes.add((pi, pj))
+        else:   # an off-grid pin: keep the steps around it clear
+            for i in (int(px // grid), int(px // grid) + 1):
+                for j in (int(py // grid), int(py // grid) + 1):
+                    blocked_nodes.add((i, j))
+
+    # A wire's ends (and bends) may not be touched; its interior may be crossed at right angles only.
+    crossing_axis: dict[tuple[int, int], int] = {}   # node -> axis of the wire through it (0 horizontal, 1 vertical)
+    for (ax, ay), (bx, by) in wires:
+        for x, y in ((ax, ay), (bx, by)):
+            pi, pj = idx(x), idx(y)
+            if abs(pi * grid - x) < 1e-4 and abs(pj * grid - y) < 1e-4:
+                blocked_nodes.add((pi, pj))
+            else:
+                for i in (int(x // grid), int(x // grid) + 1):
+                    for j in (int(y // grid), int(y // grid) + 1):
+                        blocked_nodes.add((i, j))
+        horizontal = abs(ay - by) < eps
+        vertical = abs(ax - bx) < eps
+        if not (horizontal or vertical):
+            # Not orthogonal: keep every node of its bounding box clear.
+            for i in range(int(min(ax, bx) // grid), int(max(ax, bx) // grid) + 2):
+                for j in range(int(min(ay, by) // grid), int(max(ay, by) // grid) + 2):
+                    blocked_nodes.add((i, j))
+            continue
+        if horizontal:
+            j = idx(ay)
+            on_grid = abs(j * grid - ay) < 1e-4
+            low, high = sorted((ax, bx))
+            for i in range(int(low // grid), int(high // grid) + 2):
+                x = i * grid
+                if on_grid and low - 1e-4 <= x <= high + 1e-4 and x + grid <= high + 1e-4:
+                    blocked_steps.add((i, j, 0))   # along the wire
+                if low + 1e-4 < x < high - 1e-4 and on_grid:
+                    if (i, j) in crossing_axis and crossing_axis[(i, j)] != 0:
+                        blocked_nodes.add((i, j))
+                    crossing_axis[(i, j)] = 0
+            if not on_grid:   # an off-grid wire: vertical steps across it are crossings in effect; forbid them
+                jj = int(ay // grid)
+                for i in range(int(low // grid), int(high // grid) + 2):
+                    if low - 1e-4 <= i * grid <= high + 1e-4:
+                        blocked_steps.add((i, jj, 1))
+        else:
+            i = idx(ax)
+            on_grid = abs(i * grid - ax) < 1e-4
+            low, high = sorted((ay, by))
+            for j in range(int(low // grid), int(high // grid) + 2):
+                y = j * grid
+                if on_grid and low - 1e-4 <= y <= high + 1e-4 and y + grid <= high + 1e-4:
+                    blocked_steps.add((i, j, 1))
+                if low + 1e-4 < y < high - 1e-4 and on_grid:
+                    if (i, j) in crossing_axis and crossing_axis[(i, j)] != 1:
+                        blocked_nodes.add((i, j))
+                    crossing_axis[(i, j)] = 1
+            if not on_grid:
+                ii = int(ax // grid)
+                for j in range(int(low // grid), int(high // grid) + 2):
+                    if low - 1e-4 <= j * grid <= high + 1e-4:
+                        blocked_steps.add((ii, j, 0))
+
+    directions = ((1, 0), (0, 1), (-1, 0), (0, -1))
+
+    def heading_index(heading: _Point | None) -> int | None:
+        if heading is None:
+            return None
+        hx, hy = heading
+        for index, (dx, dy) in enumerate(directions):
+            if abs(dx - hx) < eps and abs(dy - hy) < eps:
+                return index
+        return None
+
+    start_dir = heading_index(start_outward)
+    end_back = heading_index(end_outward)   # arriving in this direction would double back over the end stub
+    goal = (ei, ej)
+    blocked_nodes.discard((si, sj))
+    blocked_nodes.discard(goal)
+    if (si, sj) == goal:
+        return None
+
+    def step_key(i: int, j: int, d: int) -> tuple[int, int, int]:
+        dx, dy = directions[d]
+        if dx:
+            return (min(i, i + dx), j, 0)
+        return (i, min(j, j + dy), 1)
+
+    # State: node, direction of travel into it, and whether it was entered across a wire (it must then go straight on).
+    best: dict[tuple[int, int, int], float] = {}
+    previous: dict[tuple[int, int, int], tuple[int, int, int] | None] = {}
+    crossings_at: dict[tuple[int, int, int], int] = {}
+    heap: list[tuple[float, int, int, int, int]] = []
+    counter = 0
+    for d in range(4):
+        if start_dir is not None and d == (start_dir + 2) % 4:
+            continue
+        if from_pins and start_dir is not None and d != start_dir:
+            continue
+        key = (si, sj, d)
+        best[key] = 0.0
+        previous[key] = None
+        crossings_at[key] = 0
+        heapq.heappush(heap, (0.0, counter, si, sj, d))
+        counter += 1
+    started: set[tuple[int, int, int]] = set(best)
+    done: set[tuple[int, int, int]] = set()
+    final: tuple[int, int, int] | None = None
+    while heap:
+        cost, _, i, j, d = heapq.heappop(heap)
+        state = (i, j, d)
+        if state in done:
+            continue
+        done.add(state)
+        if (i, j) == goal and state not in started:
+            final = state
+            break
+        on_wire = (i, j) in crossing_axis and (i, j) != (si, sj)
+        for nd in range(4):
+            if state in started:
+                if nd != d:
+                    continue
+            elif nd == (d + 2) % 4:
+                continue
+            if on_wire and state not in started and nd != d:
+                continue   # no bend on a wire being crossed
+            dx, dy = directions[nd]
+            ni, nj = i + dx, j + dy
+            if not (lo_i <= ni <= hi_i and lo_j <= nj <= hi_j):
+                continue
+            if (ni, nj) in blocked_nodes:
+                continue
+            key = step_key(i, j, nd)
+            if key in blocked_steps:
+                continue
+            axis = 0 if dx else 1
+            crossing = 0
+            if (ni, nj) in crossing_axis:
+                if crossing_axis[(ni, nj)] == axis or (ni, nj) == goal:
+                    continue   # along a wire, or ending on one
+                crossing = 1
+            if (ni, nj) == goal and end_back is not None and nd == end_back:
+                continue
+            if (ni, nj) == goal and from_pins and end_back is not None and nd != (end_back + 2) % 4:
+                continue
+            bend = 0 if (state in started or nd == d) else 1
+            step_cost = (
+                grid + crossing * PRICED_CROSSING_COST + bend * _PRICED_BEND_COST + soft_steps.get(key, 0.0)
+            )
+            new_state = (ni, nj, nd)
+            new_cost = cost + step_cost
+            if new_cost < best.get(new_state, float("inf")) - 1e-9:
+                best[new_state] = new_cost
+                previous[new_state] = state
+                crossings_at[new_state] = crossings_at[state] + crossing
+                heapq.heappush(heap, (new_cost, counter, ni, nj, nd))
+                counter += 1
+    if final is None:
+        return None
+    nodes: list[tuple[int, int]] = []
+    walk: tuple[int, int, int] | None = final
+    while walk is not None:
+        nodes.append((walk[0], walk[1]))
+        walk = previous[walk]
+    nodes.reverse()
+    corners: list[tuple[int, int]] = [nodes[0]]
+    for index in range(1, len(nodes) - 1):
+        a, b, c = corners[-1], nodes[index], nodes[index + 1]
+        if (a[0] == b[0] == c[0]) or (a[1] == b[1] == c[1]):
+            continue
+        corners.append(b)
+    corners.append(nodes[-1])
+    points = tuple((round(i * grid, 6), round(j * grid, 6)) for i, j in corners)
+    points = ((float(start[0]), float(start[1])), *points[1:-1], (float(end[0]), float(end[1])))
+    return points, crossings_at[final]
+
+
 def _symbol_order_key(item: dict[str, Any]) -> tuple[str, float, float]:
     return (
         str(item.get("reference", "")),
@@ -3278,6 +3545,118 @@ def build_extended_server(profile: str = "schematic_authoring"):
                 return None
             return json.loads(again.stdout).get(branch["id"])
 
+        # The drawn bodies (graphics and pin strokes) as KiCad measures them. MCP Pro's router boxes can be much wider
+        # than the drawing, wide enough to cover a stacked neighbour's facing pin; the last-resort route is judged by
+        # what is drawn.
+        drawn_body_bounds: dict[str, tuple[float, float, float, float]] = {}
+        for part in presentation_scene.items:
+            if part.kind not in (GeometryKind.BODY, GeometryKind.PIN_STROKE) or part.owner not in symbol_bounds:
+                continue
+            box = (float(part.bounds.left), float(part.bounds.top), float(part.bounds.right), float(part.bounds.bottom))
+            held = drawn_body_bounds.get(part.owner)
+            drawn_body_bounds[part.owner] = box if held is None else (
+                min(held[0], box[0]), min(held[1], box[1]), max(held[2], box[2]), max(held[3], box[3]),
+            )
+        for reference, bounds in symbol_bounds.items():
+            drawn_body_bounds.setdefault(reference, bounds)
+        drawn_body_ids: set[str] = set()
+
+        outward_of = {"WEST": (-1.0, 0.0), "EAST": (1.0, 0.0), "NORTH": (0.0, -1.0), "SOUTH": (0.0, 1.0)}
+
+        def priced_crossing_route(
+            branch: dict[str, Any],
+            pending: list[dict[str, Any]],
+            drawn_bodies: bool = False,
+        ) -> tuple[tuple[tuple[float, float], ...], int] | None:
+            """Route one branch between its portals on the grid, crossing at right angles the wires it cannot avoid.
+
+            Every other net's wire (drawn, or still to be drawn where libavoid put it), and every wire drawn before
+            this call, is one to cross, not to touch; this net's own branches are its own and may be met. Bodies and power graphics are not entered, measured text is not touched, the pins
+            of the other ends are not touched, and libavoid's clearance around bodies is kept where it costs little.
+            """
+            source = endpoint_info[branch["source_token"]]
+            target = endpoint_info[branch["target_token"]]
+            own_refs = {branch.get("ref1"), branch.get("ref2")} - {None}
+            closed: list[tuple[float, float, float, float]] = []
+            soft: list[tuple[float, float, float, float]] = []
+            for reservation in presentation_text:
+                if reservation.owner in own_refs and reservation.kind in {
+                    GeometryKind.PIN_NAME, GeometryKind.PIN_NUMBER,
+                }:
+                    continue   # the stubs at the ends may touch their own pin text
+                box = (
+                    float(reservation.bounds.left), float(reservation.bounds.top),
+                    float(reservation.bounds.right), float(reservation.bounds.bottom),
+                )
+                (soft if reservation.certainty == "estimated" else closed).append(box)
+            bodies = list((drawn_body_bounds if drawn_bodies else symbol_bounds).values())
+            for node in children:
+                left = float(node["x"]) + origin_x
+                top = float(node["y"]) + origin_y
+                box = (left, top, left + float(node["width"]), top + float(node["height"]))
+                if str(node["id"]).startswith("terminal::"):
+                    bodies.append(box)
+                elif str(node["id"]).startswith("obstacle::"):
+                    soft.append(box)
+            ends = {
+                f"{branch['ref1']}.{branch['pin1']}:terminal" if branch.get("ref1") else None,
+                f"{branch['ref2']}.{branch['pin2']}:terminal" if branch.get("ref2") else None,
+            }
+            pins = [
+                (float(part.bounds.left), float(part.bounds.top))
+                for part in presentation_scene.items
+                if part.kind == GeometryKind.PIN_ENDPOINT and part.id not in ends
+            ]
+            # This net's own branches are its own: the route may meet or follow them. Every other wire is foreign.
+            foreign = [
+                *preexisting_conductors,
+                *(segment for segment, net in added_segments.items() if net != branch["net"]),
+            ]
+            # The other nets' branches still to be drawn will be drawn about where libavoid put them: crossing them
+            # is priced too, so the route does not merely move its crossings to wires drawn after it.
+            for later in pending:
+                later_route = raw_routes.get(later["id"])
+                if later["net"] == branch["net"] or later_route is None:
+                    continue
+                later_points = compact_points([
+                    endpoint_info[later["source_token"]]["point"],
+                    *(snap_point(raw) for raw in (
+                        later_route.get("sourcePoint"), *later_route.get("bendPoints", []),
+                        later_route.get("targetPoint"),
+                    ) if raw is not None),
+                    endpoint_info[later["target_token"]]["point"],
+                ])
+                foreign.extend(
+                    (first, second) for first, second in zip(later_points, later_points[1:], strict=False)
+                    if abs(first[0] - second[0]) < 1e-6 or abs(first[1] - second[1]) < 1e-6
+                )
+            if drawn_bodies:
+                # Measured by the drawn bodies, the portals (pushed past the router's wider boxes) can stand inside a
+                # neighbour: the route starts and ends at the pin tips instead, straight along each pin.
+                start_point, end_point = source["point"], target["point"]
+            else:
+                start_point, end_point = source["portal"], target["portal"]
+                for info in (source, target):
+                    # A stub from a pin to its portal that runs through another body cannot be routed around here.
+                    if not info.get("synthetic") and any(
+                        _segment_hits_bounds(info["point"], info["portal"], bounds, padding=0.0)
+                        for reference, bounds in symbol_bounds.items()
+                        if reference != info.get("reference")
+                    ):
+                        return None
+            return route_with_priced_crossings(
+                start_point, end_point,
+                grid=SCHEMATIC_GRID_MM,
+                bodies=bodies,
+                closed_boxes=closed,
+                soft_boxes=soft,
+                wires=foreign,
+                forbidden_points=pins,
+                start_outward=None if source.get("synthetic") else outward_of.get(source["side"]),
+                end_outward=None if target.get("synthetic") else outward_of.get(target["side"]),
+                from_pins=drawn_bodies,
+            )
+
         # Net ownership applies to all terminals in the batch, not just the
         # two endpoints of whichever branch is currently being inspected.
         net_owned_pins: dict[str, set[str]] = {}
@@ -3297,6 +3676,8 @@ def build_extended_server(profile: str = "schematic_authoring"):
 
         work = list(normalized)
         rerouted_ids: set[str] = set()
+        priced_routes: dict[str, tuple[tuple[float, float], ...]] = {}
+        priced_crossings = {"routes": 0, "crossings": 0}
         original_failures: dict[str, ValueError] = {}
         while work:
             item = work.pop(0)
@@ -3398,6 +3779,12 @@ def build_extended_server(profile: str = "schematic_authoring"):
                     *points,
                     direct_end,
                 ])
+
+            priced_route = priced_routes.get(item["id"])
+            if priced_route is not None:
+                # The recovery route is final: simplification could trade its priced crossings for length.
+                direct_junction_route = False
+                points = compact_points([direct_start, *priced_route, direct_end])
 
             warnings_before = len(presentation_warnings)
             try:
@@ -3501,8 +3888,9 @@ def build_extended_server(profile: str = "schematic_authoring"):
                         ))
                     return pts
 
-                points = _tidy(points)
-                if not direct_junction_route and any(
+                if priced_route is None:
+                    points = _tidy(points)
+                if priced_route is None and not direct_junction_route and any(
                     abs(p0[0] - p1[0]) >= 1e-6 and abs(p0[1] - p1[1]) >= 1e-6
                     for p0, p1 in zip(points, points[1:], strict=False)
                 ):
@@ -3537,8 +3925,9 @@ def build_extended_server(profile: str = "schematic_authoring"):
                 # component body. Only the first and last escape stubs may intersect
                 # their own endpoint symbols.
                 segments = list(zip(points, points[1:], strict=False))
+                judged_bodies = drawn_body_bounds if item["id"] in drawn_body_ids else symbol_bounds
                 for segment_index, (first_point, second_point) in enumerate(segments):
-                    for reference, bounds in symbol_bounds.items():
+                    for reference, bounds in judged_bodies.items():
                         own_escape = (
                             segment_index == 0
                             and item.get("ref1") is not None
@@ -3641,6 +4030,32 @@ def build_extended_server(profile: str = "schematic_authoring"):
 
             except ValueError as failure:
                 message = str(failure)
+                if (
+                    item["id"] in rerouted_ids
+                    and item["id"] not in priced_routes
+                    and protect_wires
+                ):
+                    # Neither libavoid's route nor its reroute is valid: take the route with the fewest right-angle
+                    # crossings, then the shortest, and validate it like any other. When even that finds no way past
+                    # the router's body boxes, route between the pin tips judged by the drawn bodies.
+                    priced = priced_crossing_route(item, work)
+                    if priced is None:
+                        priced = priced_crossing_route(item, work, drawn_bodies=True)
+                        if priced is not None:
+                            drawn_body_ids.add(item["id"])
+                    if priced is not None:
+                        priced_points, crossing_count = priced
+                        _log.warning(
+                            "route recovery: %s takes a priced route with %d crossing(s) after: %s",
+                            item["id"], crossing_count, message,
+                        )
+                        del presentation_warnings[warnings_before:]
+                        priced_routes[item["id"]] = priced_points
+                        priced_crossings["routes"] += 1
+                        priced_crossings["crossings"] += crossing_count
+                        work.insert(0, item)
+                        continue
+                    _log.warning("route recovery: no priced route for %s", item["id"])
                 if item["id"] in rerouted_ids:
                     _log.warning("route recovery: %s failed again after reroute: %s", item["id"], message)
                     raise failure_with_repair_counts(
@@ -3776,7 +4191,13 @@ def build_extended_server(profile: str = "schematic_authoring"):
                 ),
                 "connection_count": len(routed),
                 "routes": routed,
-                "route_repairs": dict(repair_counts),
+                "route_repairs": {
+                    **repair_counts,
+                    **({
+                        "priced_crossing_routes": priced_crossings["routes"],
+                        "priced_crossings": priced_crossings["crossings"],
+                    } if priced_crossings["routes"] else {}),
+                },
                 "total_segments": sum(item["segments"] for item in routed),
                 "total_bends": sum(item["bends"] for item in routed),
                 "total_length_mm": round(
