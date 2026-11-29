@@ -18,7 +18,9 @@ These are standing rules from the owner; keep them.
 - **Established libraries over home-made heuristics** (CP-SAT for placement, KiCad and MCP Pro for drawing). Downloading
   packages and cloning repositories is fine.
 - **Evidence with every change:** the 14-fixture table (below), pictures for sheet changes, and a plain statement of
-  what got worse. The four demos must not get worse; their sheets are the regression gate.
+  what got worse. The four demos must not get worse **in the picture** (owner, 2026-11-29): a small change in counts
+  (a few mm, a corner) that a reader would not call worse is acceptable for a general rule, and the owner judges the
+  before/after pictures. Their sheets are the regression gate.
 - **Labels only for power nets** until the microcontroller fan-out work starts.
 - **Time every real-sheet test** (placement seconds and build seconds) so the direct path can be compared over time.
 - **Working style:** one orchestrating session reviews and merges; cheaper agents implement in their own git worktrees
@@ -113,6 +115,13 @@ two have fixes waiting, the next two a confirmed plan:
   earlier failures; both sheets now fail in routing. uno: the re-solve from the heuristic layout is still spread (parts
   at x ~ 970 mm) and a route crosses #FLG3; work under way on branch `power-pull` (a closeness term in the objective
   for parts joined only by power nets). bitaxe: route SW crosses Q2's body; goes with the router fix below.
+- **Plan agreed 2026-11-29**, after the router patch on branch `router-crossings` (own branches count as own;
+  perpendicular crossings when no clean route exists): (1) a picture review of every building sheet beside its human
+  original, ranking the general causes of what looks wrong; that ranking sets the queue; (2) the router follows the
+  solver's planned wires instead of its own spanning tree (all four remaining failures are in routing, and whether a
+  sheet builds shifts with any change to the objective); (3) reconsider the power-net pull as an always-on term now
+  that the demos are judged by picture (it moved ampac by 5 mm and a corner; today it runs only after a spread solve,
+  which costs uno three solves).
 - **Build time:** profiled 2026-11-29 (a sheet takes 1.5 to 4.5 minutes alone). The largest cost on the demos is the
   sandbox's refinement replay `engine_pose` (`scripts/ci/sandbox/sbx/ladder.py`), about 60 s, run twice per demo build
   and again in each check_all probe. Next: run it once and cache it on disk (output must be byte-identical), then make
