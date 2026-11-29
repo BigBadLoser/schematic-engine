@@ -121,3 +121,10 @@ The cost per call grows with sheet size, because every call re-reads and rewrite
 4. Is the condition for flipping the default "13 still build, demos not worse in the picture"? *Recommend yes.*
 5. Should this go before supply-backbone step 3? *Recommend yes: backbone step 3 rides on step 1.*
 6. May estimated text yield to planned wires (fields move afterwards), as it does today? *Recommend yes.*
+
+## Owner's decisions (2026-11-29)
+
+Yes to all six: the drawn wire is the solver's wire even where the router drew shorter, judged by picture; a planned wire
+that fails validation falls back to the router for that net, logged and counted in check_all; the fallback is today's
+router; the default flips when the 13 sheets still build and the demos are not worse in the picture; this goes before
+supply-backbone step 3; estimated text gives way to planned wires.
