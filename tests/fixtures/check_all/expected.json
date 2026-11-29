@@ -1,7 +1,7 @@
 {
  "corpus_bitaxe_power": {
   "built": false,
-  "known_failure": "TOOL_EXECUTION_FAILED: libavoid route intersects symbol body: SW:net_branch_2 crosses Q2 on (162.56, 120.65)->(162.56, 123.19000000000001) (after 1 reroute, 0 d"
+  "known_failure": "Could not reach MCP Pro at inprocess://extended-server: timed out"
  },
  "corpus_bms_supply": {
   "built": true,
@@ -14,8 +14,14 @@
   "wire_mm": 231.14
  },
  "corpus_gamma_preamp": {
-  "built": false,
-  "known_failure": "TOOL_EXECUTION_FAILED: Net-aware route intersects pre-existing conductor of unknown net ownership: N_R4_2:net_branch_2 (30.48, 101.60000000000001)->(76.2, 101.6"
+  "built": true,
+  "corners": 13,
+  "crossings": 0,
+  "field_collisions": 0,
+  "netlist": "PASS",
+  "shorts": 0,
+  "throughs": 0,
+  "wire_mm": 292.1
  },
  "corpus_gamma_sipm": {
   "built": true,
@@ -38,8 +44,14 @@
   "wire_mm": 173.99
  },
  "corpus_pico_hbridge": {
-  "built": false,
-  "known_failure": "TOOL_EXECUTION_FAILED: Net-aware route intersects pre-existing conductor of unknown net ownership: A:net_branch_1 (8.89, 12.7)->(63.5, 12.7) (after 1 reroute, 0"
+  "built": true,
+  "corners": 6,
+  "crossings": 1,
+  "field_collisions": 0,
+  "netlist": "PASS",
+  "shorts": 0,
+  "throughs": 0,
+  "wire_mm": 313.69
  },
  "corpus_pmod_hv": {
   "built": true,
@@ -52,8 +64,14 @@
   "wire_mm": 226.06
  },
  "corpus_tally_power": {
-  "built": false,
-  "known_failure": "TOOL_EXECUTION_FAILED: Net-aware route intersects pre-existing conductor of unknown net ownership: N_R28_1:R28.1->U7.6 (71.12, 13.969999999999999)->(71.12, 24.1"
+  "built": true,
+  "corners": 19,
+  "crossings": 2,
+  "field_collisions": 0,
+  "netlist": "PASS",
+  "shorts": 0,
+  "throughs": 2,
+  "wire_mm": 325.12
  },
  "corpus_tally_timecode": {
   "built": true,

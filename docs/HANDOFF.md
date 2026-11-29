@@ -127,13 +127,19 @@ two have fixes waiting, the next two a confirmed plan:
   and again in each check_all probe. Next: run it once and cache it on disk (output must be byte-identical), then make
   the check_all probe check the cache before any work. Later: field-text continuation (30 to 70 s where it fires),
   four seeds instead of five on 4 cores.
-- **gamma_preamp and pico_hbridge:** the router fails with "net-aware route intersects a pre-existing conductor of
-  unknown net ownership". Cause: a power-rail stub is already drawn where a signal branch must pass, and the router
-  forbids crossing any wire, even at right angles, so it finds no route. Agreed fix, not started, in the net-aware
-  routing functions of `backend/kicad/mcp_extended_server.py` only: a net's own earlier branches count as its own;
-  when no route avoids every foreign wire, accept perpendicular crossings away from wire ends and bends, with no
-  junction and touching no body, fewest crossings then shortest; never a collinear overlap or an end touch. The deeper
-  fix is for the router to follow the solver's planned wires instead of its own spanning tree.
+- **Router patch merged 2026-11-29 (`95ba7cd`):** gamma_preamp, pico_hbridge and tally_power build; 13 of 14 sheets
+  build. The cause was not a ban on right-angle crossings (those were allowed) but that the router is never told where
+  power stubs are; the fix is a last-resort search (`route_with_priced_crossings` in `backend/kicad/mcp_extended_server.py`).
+  The deeper fix stands: the router follows the solver's planned wires.
+- **bitaxe_power**, the one sheet that does not build: the routing tool call exceeds the 60 s MCP timeout (about 100
+  `sch_add_wire` calls at about 2 s each; `KICAD_AI_MCP_TIMEOUT_SECONDS=300` gets past it), and then the connectivity
+  gate fails on net OUT1, which has one pin (U10.7) and no wire.
+- **Picture review 2026-11-29** of the ten sheets then building against their human originals: five were judged not
+  acceptable. General causes, ranked: (1) a supply net that runs through a chain is cut into a power symbol per pin
+  where a person draws one wire (piaa +5V, bms +3V3, uno, pmod, ampac +12V); (2) parts held only by rails, and
+  connectors, are parked away from their partners (test points, decoupling, output jacks); (3) grounds have no common
+  baseline and one part's ground pins are not joined; (4) dividers and parallel pairs are not recognised as shapes;
+  (5) text over bodies, drifting block titles, bare PWR_FLAG diamonds. Item 1 waits for the owner's go on a design step.
 
 Working practice learnt the hard way: give every agent a stop condition and a time box (at most three fix attempts),
 never run two agents' build loops at once on the machine (4 cores in the cloud), and check for stray processes when runs feel slow.
