@@ -1,7 +1,7 @@
 # Handoff: where the schematic engine stands
 
 Read this first, then `docs/specs/ladder-placer.md` (the specification: rules, the plan/legaliser seam in 4b, multi-unit
-parts in 4c, and a record of every solver experiment with its numbers). Last updated 2026-10-17.
+parts in 4c, and a record of every solver experiment with its numbers). Last updated 2026-11-29.
 
 ## What the engine is for
 
@@ -43,7 +43,14 @@ These are standing rules from the owner; keep them.
 
 ## Running things
 
-Use the sandbox's Python for everything: `scripts/ci/sandbox/.work/venv/Scripts/python.exe`, with `PYTHONPATH=.` from
+**Work now runs in a Linux cloud container (4 cores).** Set it up once: KiCad 10 as in `.github/workflows/schematic-direct.yml`
+(`add-apt-repository ppa:kicad/kicad-10.0-releases`, then `apt-get install --no-install-recommends kicad kicad-symbols`),
+then `python3 scripts/ci/sandbox/sandbox.py bootstrap --yes` (venv with the pinned ortools and kicad-mcp-pro, Node packages,
+elkjs). The corpus sheets and the demo run are committed (`scripts/ci/sandbox/corpus_snapshot`, `recorded`), so no clones
+are needed. The Python is `scripts/ci/sandbox/.work/venv/bin/python` on Linux. `tests/fixtures/check_all/expected.json` is
+recorded on this Linux machine; the Windows-recorded numbers differed on tally_power and tally_timecode.
+
+Use the sandbox's Python for everything: `scripts/ci/sandbox/.work/venv/bin/python` (Windows: `venv/Scripts/python.exe`), with `PYTHONPATH=.` from
 the repository root. In a worktree, also set `SBX_WORK_DIR` to the main clone's `scripts/ci/sandbox/.work`.
 
 ```bash
@@ -102,13 +109,15 @@ plus the solve (1 to 4 minutes at five seeds); the old trial loop took 6 to 30 m
 plan-level counts had hidden real build failures. On main `fd202a5` these corpus sheets still do not build; the first
 two have fixes waiting, the next two a confirmed plan:
 
-- **bitaxe_power and uno_r4_power:** fixes committed but NOT yet built or verified, on branch `fix-uno-bitaxe`
-  (pushed): `88ced26` gives pins of one net that share a tip (a power transistor's paralleled source pins) one power
-  stub, and stops treating them as each other's obstacles; `318e59b` re-solves once from the heuristic layout when a
-  solve comes out spread (price above 1.5 times the heuristic's, extent above three times the bodies' widths, or a
-  coordinate past the move tool's 2000 mm limit) and keeps the cheaper. Verify with
-  `check_all.py --only corpus_uno_r4_power,corpus_bitaxe_power`, then a full `check_all.py`, then merge. Underlying
-  cause left open: parts joined only by power nets carry no wire cost, so nothing pulls them together.
+- **bitaxe_power and uno_r4_power:** branch `fix-uno-bitaxe` merged 2026-11-29 (`d38ea28`). Both fixes clear their
+  earlier failures; both sheets now fail in routing. uno: the re-solve from the heuristic layout is still spread (parts
+  at x ~ 970 mm) and a route crosses #FLG3; work under way on branch `power-pull` (a closeness term in the objective
+  for parts joined only by power nets). bitaxe: route SW crosses Q2's body; goes with the router fix below.
+- **Build time:** profiled 2026-11-29 (a sheet takes 1.5 to 4.5 minutes alone). The largest cost on the demos is the
+  sandbox's refinement replay `engine_pose` (`scripts/ci/sandbox/sbx/ladder.py`), about 60 s, run twice per demo build
+  and again in each check_all probe. Next: run it once and cache it on disk (output must be byte-identical), then make
+  the check_all probe check the cache before any work. Later: field-text continuation (30 to 70 s where it fires),
+  four seeds instead of five on 4 cores.
 - **gamma_preamp and pico_hbridge:** the router fails with "net-aware route intersects a pre-existing conductor of
   unknown net ownership". Cause: a power-rail stub is already drawn where a signal branch must pass, and the router
   forbids crossing any wire, even at right angles, so it finds no route. Agreed fix, not started, in the net-aware
@@ -118,7 +127,7 @@ two have fixes waiting, the next two a confirmed plan:
   fix is for the router to follow the solver's planned wires instead of its own spanning tree.
 
 Working practice learnt the hard way: give every agent a stop condition and a time box (at most three fix attempts),
-never run two agents' build loops at once on this six-core machine, and check for stray processes when runs feel slow.
+never run two agents' build loops at once on the machine (4 cores in the cloud), and check for stray processes when runs feel slow.
 
 1. **tally_timecode pays for the tap corridor.** The fix that made bms_supply build again (a test point keeps its body
    out of its host pin's exit corridor) moved tally_timecode at five seeds from 0 / 1 / 0 / 2 / 327.8 to about
