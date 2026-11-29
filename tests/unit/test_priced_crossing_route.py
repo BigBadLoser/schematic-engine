@@ -91,6 +91,22 @@ class PricedCrossingRouteTests(unittest.TestCase):
             )
             self.assertFalse(on)
 
+    def test_from_pins_the_route_runs_straight_along_each_pin(self):
+        # Two stacked parts whose facing pins are two grids apart: from the pin tips the route is the straight wire.
+        upper = (-3 * G, -8 * G, 3 * G, 0.0)
+        lower = (-3 * G, 2 * G, 3 * G, 10 * G)
+        points, crossings = self.route(
+            p(0, 0), p(0, 2), grid=G, bodies=[upper, lower],
+            start_outward=(0.0, 1.0), end_outward=(0.0, -1.0), from_pins=True,
+        )
+        self.assertEqual((points, crossings), ((p(0, 0), p(0, 2)), 0))
+
+    def test_from_pins_a_route_may_not_leave_sideways(self):
+        points, _ = self.route(p(0, 0), p(5, 5), grid=G, start_outward=(0.0, 1.0), end_outward=(-1.0, 0.0), from_pins=True)
+        self.assertEqual(points[1][0], points[0][0])          # first leg goes down the pin's way
+        self.assertEqual(points[-2][1], points[-1][1])        # last leg arrives along the end pin (from its west)
+        self.assertLess(points[-2][0], points[-1][0])
+
     def test_no_route_when_walled_in_by_bodies(self):
         box = (-5 * G, -5 * G, 5 * G, 5 * G)
         ring = [(-6 * G, -6 * G, 6 * G, -4 * G), (-6 * G, 4 * G, 6 * G, 6 * G),

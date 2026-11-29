@@ -74,6 +74,7 @@ def route_with_priced_crossings(
     forbidden_points: list[_Point] | tuple[_Point, ...] = (),
     start_outward: _Point | None = None,
     end_outward: _Point | None = None,
+    from_pins: bool = False,
     margin_steps: int = 40,
 ) -> tuple[tuple[_Point, ...], int] | None:
     """An orthogonal grid route from ``start`` to ``end`` that may cross a wire it cannot avoid.
@@ -82,7 +83,8 @@ def route_with_priced_crossings(
     bend of its own on the wire, never along it. It never enters the open interior of a body, never touches a closed
     box (measured text) or a forbidden point (another pin), and pays for each step inside a soft box (clearance).
     ``start_outward`` and ``end_outward`` are the ways the pins at the ends point (their stubs run from the pin out to
-    ``start`` and ``end``): the route may turn at an end but never double back over its stub. The cost is
+    ``start`` and ``end``): the route may turn at an end but never double back over its stub. With
+    ``from_pins`` the ends are the pin tips themselves and the route runs straight along each pin there. The cost is
     crossings first, then length, then bends. Returns the corner points and the number of crossings, or None.
     """
     import heapq
@@ -237,6 +239,8 @@ def route_with_priced_crossings(
     for d in range(4):
         if start_dir is not None and d == (start_dir + 2) % 4:
             continue
+        if from_pins and start_dir is not None and d != start_dir:
+            continue
         key = (si, sj, d)
         best[key] = 0.0
         previous[key] = None
@@ -280,6 +284,8 @@ def route_with_priced_crossings(
                     continue   # along a wire, or ending on one
                 crossing = 1
             if (ni, nj) == goal and end_back is not None and nd == end_back:
+                continue
+            if (ni, nj) == goal and from_pins and end_back is not None and nd != (end_back + 2) % 4:
                 continue
             bend = 0 if (state in started or nd == d) else 1
             step_cost = (
@@ -3539,11 +3545,28 @@ def build_extended_server(profile: str = "schematic_authoring"):
                 return None
             return json.loads(again.stdout).get(branch["id"])
 
+        # The drawn bodies (graphics and pin strokes) as KiCad measures them. MCP Pro's router boxes can be much wider
+        # than the drawing, wide enough to cover a stacked neighbour's facing pin; the last-resort route is judged by
+        # what is drawn.
+        drawn_body_bounds: dict[str, tuple[float, float, float, float]] = {}
+        for part in presentation_scene.items:
+            if part.kind not in (GeometryKind.BODY, GeometryKind.PIN_STROKE) or part.owner not in symbol_bounds:
+                continue
+            box = (float(part.bounds.left), float(part.bounds.top), float(part.bounds.right), float(part.bounds.bottom))
+            held = drawn_body_bounds.get(part.owner)
+            drawn_body_bounds[part.owner] = box if held is None else (
+                min(held[0], box[0]), min(held[1], box[1]), max(held[2], box[2]), max(held[3], box[3]),
+            )
+        for reference, bounds in symbol_bounds.items():
+            drawn_body_bounds.setdefault(reference, bounds)
+        drawn_body_ids: set[str] = set()
+
         outward_of = {"WEST": (-1.0, 0.0), "EAST": (1.0, 0.0), "NORTH": (0.0, -1.0), "SOUTH": (0.0, 1.0)}
 
         def priced_crossing_route(
             branch: dict[str, Any],
             pending: list[dict[str, Any]],
+            drawn_bodies: bool = False,
         ) -> tuple[tuple[tuple[float, float], ...], int] | None:
             """Route one branch between its portals on the grid, crossing at right angles the wires it cannot avoid.
 
@@ -3566,7 +3589,7 @@ def build_extended_server(profile: str = "schematic_authoring"):
                     float(reservation.bounds.right), float(reservation.bounds.bottom),
                 )
                 (soft if reservation.certainty == "estimated" else closed).append(box)
-            bodies = list(symbol_bounds.values())
+            bodies = list((drawn_body_bounds if drawn_bodies else symbol_bounds).values())
             for node in children:
                 left = float(node["x"]) + origin_x
                 top = float(node["y"]) + origin_y
@@ -3607,8 +3630,22 @@ def build_extended_server(profile: str = "schematic_authoring"):
                     (first, second) for first, second in zip(later_points, later_points[1:], strict=False)
                     if abs(first[0] - second[0]) < 1e-6 or abs(first[1] - second[1]) < 1e-6
                 )
+            if drawn_bodies:
+                # Measured by the drawn bodies, the portals (pushed past the router's wider boxes) can stand inside a
+                # neighbour: the route starts and ends at the pin tips instead, straight along each pin.
+                start_point, end_point = source["point"], target["point"]
+            else:
+                start_point, end_point = source["portal"], target["portal"]
+                for info in (source, target):
+                    # A stub from a pin to its portal that runs through another body cannot be routed around here.
+                    if not info.get("synthetic") and any(
+                        _segment_hits_bounds(info["point"], info["portal"], bounds, padding=0.0)
+                        for reference, bounds in symbol_bounds.items()
+                        if reference != info.get("reference")
+                    ):
+                        return None
             return route_with_priced_crossings(
-                source["portal"], target["portal"],
+                start_point, end_point,
                 grid=SCHEMATIC_GRID_MM,
                 bodies=bodies,
                 closed_boxes=closed,
@@ -3617,6 +3654,7 @@ def build_extended_server(profile: str = "schematic_authoring"):
                 forbidden_points=pins,
                 start_outward=None if source.get("synthetic") else outward_of.get(source["side"]),
                 end_outward=None if target.get("synthetic") else outward_of.get(target["side"]),
+                from_pins=drawn_bodies,
             )
 
         # Net ownership applies to all terminals in the batch, not just the
@@ -3887,8 +3925,9 @@ def build_extended_server(profile: str = "schematic_authoring"):
                 # component body. Only the first and last escape stubs may intersect
                 # their own endpoint symbols.
                 segments = list(zip(points, points[1:], strict=False))
+                judged_bodies = drawn_body_bounds if item["id"] in drawn_body_ids else symbol_bounds
                 for segment_index, (first_point, second_point) in enumerate(segments):
-                    for reference, bounds in symbol_bounds.items():
+                    for reference, bounds in judged_bodies.items():
                         own_escape = (
                             segment_index == 0
                             and item.get("ref1") is not None
@@ -3995,11 +4034,15 @@ def build_extended_server(profile: str = "schematic_authoring"):
                     item["id"] in rerouted_ids
                     and item["id"] not in priced_routes
                     and protect_wires
-                    and str(original_failures[item["id"]]).startswith("Net-aware route intersects")
                 ):
-                    # Neither libavoid's route nor its reroute avoids every wire: take the route with the fewest
-                    # right-angle crossings, then the shortest, and validate it like any other.
+                    # Neither libavoid's route nor its reroute is valid: take the route with the fewest right-angle
+                    # crossings, then the shortest, and validate it like any other. When even that finds no way past
+                    # the router's body boxes, route between the pin tips judged by the drawn bodies.
                     priced = priced_crossing_route(item, work)
+                    if priced is None:
+                        priced = priced_crossing_route(item, work, drawn_bodies=True)
+                        if priced is not None:
+                            drawn_body_ids.add(item["id"])
                     if priced is not None:
                         priced_points, crossing_count = priced
                         _log.warning(
