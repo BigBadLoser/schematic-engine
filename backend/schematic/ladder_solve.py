@@ -62,6 +62,7 @@ _VERIFY_PRUNE = False       # test every exclusion left out against every placem
 _PRUNE = False              # exclusions between things the plan keeps apart in height are not written (sound; off: it did not help, see 4b)
 _STOP_WIRE = False          # the first search ends at _WIRE_SHARE once it holds a placement (off: it did not help, see 4b)
 _WIRE_WEIGHT, _EXTENT_WEIGHT, _WARM_EXTENT_WEIGHT = 25, 2, 25   # extent: the checker's 0.08 mm of wire per mm; dearer at first
+_POWER_PULL_WEIGHT = 1      # per mm of the half-perimeter of the groups a power net joins: 0.04 mm of wire per mm, a twenty-fifth of a wire's pull
 _GRID = round(GRID_MM * _SCALE)
 
 
@@ -313,17 +314,20 @@ def _seed_price(plan, symbols, nets, placements):
 def _run_seed(arguments):
     """One seed's solve, in a worker process: ("ok", the placements), or the error as plain data (an exception whose
     constructor takes more than a message does not survive the trip)."""
-    plan, symbols, nets, gap_mm, pitch_mm, hint, seed = arguments
+    plan, symbols, nets, gap_mm, pitch_mm, hint, seed, power_pull = arguments
     try:
-        return "ok", _legalise_one(plan, symbols, nets, gap_mm, pitch_mm, hint, seed)
+        return "ok", _legalise_one(plan, symbols, nets, gap_mm, pitch_mm, hint, seed, power_pull)
     except LadderInfeasible as error:
         return "infeasible", (error.message or list(error.groups), list(error.parts), error.detail)
     except LadderSolveError as error:
         return "failed", (str(error), getattr(error, "stats", None))
 
 
-def legalise(plan: Plan, symbols, nets, *, gap_mm=2.54, pitch_mm=7.62, hint=None, seeds=None) -> dict[str, Placement]:
+def legalise(plan: Plan, symbols, nets, *, gap_mm=2.54, pitch_mm=7.62, hint=None, seeds=None, power_pull=False) -> dict[str, Placement]:
     """Solve section 4b's constraints; raise rather than weaken an illegal plan.
+
+    ``power_pull`` adds the pull of power nets on wire-isolated parts (``_POWER_PULL_WEIGHT``); ``prefer_compact`` asks
+    for it only when a solve without it came out spread.
 
     With more than one seed (``seeds``, else ``_SEEDS``) the same model is solved once per seed, each in a process of its own
     with the whole budget, and the placement that costs least as drawn (``_true_cost``) is returned, the earlier seed on a
@@ -331,10 +335,10 @@ def legalise(plan: Plan, symbols, nets, *, gap_mm=2.54, pitch_mm=7.62, hint=None
     """
     seeds = tuple(_SEEDS if seeds is None else seeds)
     if len(seeds) <= 1:
-        return _legalise_one(plan, symbols, nets, gap_mm, pitch_mm, hint, seeds[0] if seeds else _SEEDS[0])
+        return _legalise_one(plan, symbols, nets, gap_mm, pitch_mm, hint, seeds[0] if seeds else _SEEDS[0], power_pull)
     from concurrent.futures import ProcessPoolExecutor
     with ProcessPoolExecutor(max_workers=len(seeds)) as pool:
-        futures = [pool.submit(_run_seed, (plan, symbols, nets, gap_mm, pitch_mm, hint, seed)) for seed in seeds]
+        futures = [pool.submit(_run_seed, (plan, symbols, nets, gap_mm, pitch_mm, hint, seed, power_pull)) for seed in seeds]
         outcomes = [future.result() for future in futures]
     placed = []
     for seed, (kind, value) in zip(seeds, outcomes):
@@ -354,7 +358,7 @@ def legalise(plan: Plan, symbols, nets, *, gap_mm=2.54, pitch_mm=7.62, hint=None
     return best
 
 
-def _legalise_one(plan, symbols, nets, gap_mm, pitch_mm, hint, seed):
+def _legalise_one(plan, symbols, nets, gap_mm, pitch_mm, hint, seed, power_pull=False):
     """Solve section 4b's constraints; raise rather than weaken an illegal plan.
 
     The first pass builds the model without assumption literals and optimises at once, which is the
@@ -370,7 +374,7 @@ def _legalise_one(plan, symbols, nets, gap_mm, pitch_mm, hint, seed):
     while True:
         try:
             placements = _solve(plan, symbols, nets, gap_mm, pitch_mm, diagnose=False, stats=stats, soft_joined=soft,
-                                layout=hint, seed=seed)
+                                layout=hint, seed=seed, power_pull=power_pull)
         except LadderSolveError as error:
             error.stats = {k: v for k, v in stats.items() if k != "emitted"}       # what the search did, for a report
             raise
@@ -392,7 +396,7 @@ def _legalise_one(plan, symbols, nets, gap_mm, pitch_mm, hint, seed):
 
 
 def _solve(plan, symbols, nets, gap_mm, pitch_mm, diagnose, anchors=None, learned=None, stats=None, soft_joined=False,
-           around=None, forbid=(), relax=(), layout=None, seed=7):
+           around=None, forbid=(), relax=(), layout=None, seed=7, power_pull=False):
     """One build and solve. ``diagnose`` adds an assumption literal per constraint group and only looks for a core.
 
     Only references in Plan.orientations are placed. Nets' other endpoints belong
@@ -1620,21 +1624,55 @@ def _solve(plan, symbols, nets, gap_mm, pitch_mm, diagnose, anchors=None, learne
     top, bottom = extrema([y[ref] * _GRID + _mm(geoms[ref].box[i])
                            for ref in refs for i in (1, 3)], "extent y")
 
+    # (Only with ``power_pull``.) A part that no wire net joins to any other is held to the sheet by power nets alone, which carry no wire: nothing but
+    # the weak extent term pulls it in. Each power net that joins such a part pulls it and the other groups together (the
+    # half-perimeter of one part per group), at a twenty-fifth of a wire's weight so that it never outweighs signal wiring.
+    parent = {ref: ref for ref in refs}
+
+    def find(ref):
+        while parent[ref] != ref:
+            parent[ref] = parent[parent[ref]]
+            ref = parent[ref]
+        return ref
+
+    for name, (net, eps) in sorted(net_map.items()):
+        if net.style == "wire":
+            members = sorted({r for r, _ in eps if r in parent})
+            for other in members[1:]:
+                parent[find(other)] = find(members[0])
+    size = {}
+    for ref in parent:
+        size[find(ref)] = size.get(find(ref), 0) + 1
+    pulls = []
+    for name, (net, eps) in sorted(net_map.items()):
+        if not power_pull or net.style != "power":
+            continue
+        heads = {}
+        for r in sorted({r for r, _ in eps if r in parent}):
+            heads.setdefault(find(r), r)
+        if not any(size[k] == 1 for k in heads) or len(heads) < 2:
+            continue
+        reps = [heads[k] for k in sorted(heads)]
+        for axis, vars_ in (("x", x), ("y", y)):
+            low, high = extrema([vars_[r] * _GRID for r in reps], f"power pull {axis}:{name}")
+            pulls.append(high - low)
+
     def compact():
         # The first placement is searched with extent as dear as wire, so that a part nothing pulls on (one
         # whose wires end at parts the plan leaves out) is not left wherever the search puts it, a metre away.
-        return _WIRE_WEIGHT * sum(lengths) + _WARM_EXTENT_WEIGHT * (right - left + bottom - top)
+        return (_WIRE_WEIGHT * sum(lengths) + _WARM_EXTENT_WEIGHT * (right - left + bottom - top) +
+                _POWER_PULL_WEIGHT * sum(pulls))
 
     def wire_extent():
         return (_WIRE_WEIGHT * (sum(lengths) + _mm(_THROUGH_MM) * sum(through_terms)) +
-                _EXTENT_WEIGHT * (right - left + bottom - top))
+                _EXTENT_WEIGHT * (right - left + bottom - top) + _POWER_PULL_WEIGHT * sum(pulls))
 
     def weighted():
         # A crossing costs _CROSSING_MM of wire (soft: never infeasible), then wire, then extent at the checker's
         # 0.08 mm of wire per mm. The tie preference follows as a polish on the optimum found.
         return (_WIRE_WEIGHT * (sum(lengths) + _mm(_CROSSING_MM) * sum(crossing_terms) +
                                 _mm(_THROUGH_MM) * sum(through_terms)) +
-                _EXTENT_WEIGHT * (right - left + bottom - top))
+                _EXTENT_WEIGHT * (right - left + bottom - top) + _POWER_PULL_WEIGHT * sum(pulls))
 
     def crossing_check(values):
         added = through_check(values)
@@ -2278,8 +2316,8 @@ class LadderResult(NamedTuple):
     status: str
 
 
-def legalise_with_status(plan, symbols, nets, *, gap_mm=2.54, pitch_mm=7.62, hint=None, seeds=None):
-    placements = legalise(plan, symbols, nets, gap_mm=gap_mm, pitch_mm=pitch_mm, hint=hint, seeds=seeds)
+def legalise_with_status(plan, symbols, nets, *, gap_mm=2.54, pitch_mm=7.62, hint=None, seeds=None, power_pull=False):
+    placements = legalise(plan, symbols, nets, gap_mm=gap_mm, pitch_mm=pitch_mm, hint=hint, seeds=seeds, power_pull=power_pull)
     return LadderResult(placements, placements.status)
 
 
@@ -2308,13 +2346,14 @@ def _price_and_extent(plan, symbols, nets, placements):
     return price, extent, largest, widths
 
 
-def prefer_compact(plan, symbols, nets, solved, heuristic, solve_with_hint):
+def prefer_compact(plan, symbols, nets, solved, heuristic, solve_with_hint, pull_solve=None):
     """``solved`` (a ``LadderResult``) unless it is spread out; then one more solve started from ``heuristic`` (the heuristic
     placer's layout of the same plan) and the cheaper of the two, one within the move limit before one beyond it.
 
     Spread: the price (``_seed_price``) above ``_SPREAD_PRICE_RATIO`` times the heuristic layout's, or the extent above
     ``_SPREAD_EXTENT_RATIO`` times the sum of the placed bodies' widths (so no bound is a fixed number), or a coordinate
-    beyond ``MOVE_LIMIT_MM``. Without a heuristic layout, or when the second solve fails, ``solved`` stands. Power-only
+    beyond ``MOVE_LIMIT_MM``. If that is still spread and ``pull_solve`` (a function that solves again with ``power_pull``) is given, its answer
+    competes too. Without a heuristic layout, or when the second solve fails, ``solved`` stands. Power-only
     connections carry no wire cost; that is the cause this rule works round, not one it removes."""
     if not heuristic:
         return solved
@@ -2334,6 +2373,24 @@ def prefer_compact(plan, symbols, nets, solved, heuristic, solve_with_hint):
         return solved
     first = (largest > MOVE_LIMIT_MM, price, 0)
     second = (again_largest > MOVE_LIMIT_MM, again_price, 1)
-    if min(first, second) is first:
-        return solved
-    return LadderResult(again.placements, f"{again.status} [heuristic hint after a spread solve]")
+    chosen = solved if min(first, second) is first else LadderResult(
+        again.placements, f"{again.status} [heuristic hint after a spread solve]")
+    if pull_solve is None:
+        return chosen
+    # Still spread: parts joined to the rest by power nets alone have no wire cost, so the solve is run once more with
+    # the power-net pull in its objective. An answer that is no longer spread stands before one that is, then the cheaper.
+    def is_spread(price, extent, largest, widths):
+        return (largest > MOVE_LIMIT_MM or extent > _SPREAD_EXTENT_RATIO * widths
+                or (reference is not None and price > _SPREAD_PRICE_RATIO * reference))
+
+    try:
+        held = _price_and_extent(plan, symbols, nets, chosen.placements)
+        if not is_spread(*held):
+            return chosen
+        pulled = pull_solve()
+        got = _price_and_extent(plan, symbols, nets, pulled.placements)
+    except Exception:
+        return chosen
+    if min((is_spread(*held), held[0], 0), (is_spread(*got), got[0], 1))[2] == 0:
+        return chosen
+    return LadderResult(pulled.placements, f"{pulled.status} [power pull after a spread solve]")

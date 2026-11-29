@@ -16,3 +16,4 @@ scripts/ci/sandbox/probes/*/out/
 .kilo/
 .kicad-ai/
 *.det
+*.kicad_prl

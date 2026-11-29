@@ -46,6 +46,17 @@ class LadderSolveTests(unittest.TestCase):
         p = plan(symbols, [row("main", ["A", "B"])], hangs, pins={"A": "A.2", "B": "B.1"})
         return p, symbols, [net]
 
+    def test_power_net_pulls_wire_disjoint_groups_together(self):
+        symbols = [symbol("A"), symbol("B"), symbol("C"), symbol("D")]
+        wires = [Connection("ab", (("A", "2"), ("B", "1"))), Connection("cd", (("C", "2"), ("D", "1")))]
+        p = plan(symbols, [row("r1", ["A", "B"]), row("r2", ["C", "D"])], pins={"A": "A.2", "B": "B.1", "C": "C.2", "D": "D.1"})
+        gaps = []
+        for nets, pull in ((wires, False), ([*wires, Connection("VCC", (("A", "1"), ("C", "1")), style="power")], True)):
+            result = legalise(p, symbols, nets, power_pull=pull)
+            gaps.append(abs(result["A"].position[0] - result["C"].position[0]) +
+                        abs(result["A"].position[1] - result["C"].position[1]))
+        self.assertLessEqual(gaps[1], gaps[0])
+
     def test_chain_hangs_on_wire_in_rank_order(self):
         p, symbols, nets = self.chain()
         result = legalise(p, symbols, nets)

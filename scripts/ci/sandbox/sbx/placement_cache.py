@@ -37,12 +37,14 @@ def source_digest() -> str:
     return digest.hexdigest()
 
 
-def key(plan: Any, symbols: Any, nets: Any, *, gap_mm: float, pitch_mm: float, hint: Any, seeds: Any, budget: float) -> str:
+def key(plan: Any, symbols: Any, nets: Any, *, gap_mm: float, pitch_mm: float, hint: Any, seeds: Any, budget: float, variant: str = "") -> str:
     """The hash of what an answer depends on; raises for inputs that are not real (a stand-in plan has no ``to_json``)."""
     digest = hashlib.sha256()
     parts = (json.dumps(plan.to_json(), sort_keys=True), repr(tuple(symbols)), repr(tuple(nets)), repr((gap_mm, pitch_mm)),
              repr(sorted((ref, repr(place)) for ref, place in (hint or {}).items())), repr(tuple(seeds) if seeds else None),
              repr(float(budget)), source_digest())
+    if variant:
+        parts = (*parts, variant)
     for part in parts:
         digest.update(part.encode("utf-8"))
         digest.update(b"\x00")
