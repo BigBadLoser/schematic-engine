@@ -404,8 +404,21 @@ def others_column(symbols: list[Any], roles: Any, gap: float = 5.08, nets: Any =
 
 
 def engine_pose(circuit: dict[str, Any]) -> list[Any]:
-    """The engine's placement of the circuit: its recorded refinement run again, which is deterministic."""
-    return placement_replay.replay(circuit, stages=("refine",)).symbols
+    """The engine's placement of the circuit: its recorded refinement run again, which is deterministic (about a minute),
+    so a pose already replayed from this circuit by this code is read back from the disk cache (``placement_cache.pose_key``)."""
+    name = None
+    if placement_cache.enabled():
+        try:
+            name = placement_cache.pose_key(circuit)
+        except Exception:               # a circuit that has no stable key (a test's stand-in) is replayed
+            name = None
+        cached = placement_cache.load_pose(name) if name else None
+        if cached is not None:
+            return cached
+    symbols = placement_replay.replay(circuit, stages=("refine",)).symbols
+    if name:
+        placement_cache.store_pose(name, symbols)
+    return symbols
 
 
 def _model_inputs(circuit: dict[str, Any]) -> tuple[Any, Any]:

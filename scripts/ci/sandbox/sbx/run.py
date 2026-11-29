@@ -121,14 +121,17 @@ def parse_picks(text: str | None) -> dict[str, str]:
     return picks
 
 
-def recorded_placement(from_run: Path, fixture: str, pick: str) -> tuple[dict, dict]:
-    """The engine's placement of a fixture from a recorded run: {reference: {position, rotation, mirror}} and where it came from."""
+def recorded_placement(from_run: Path, fixture: str, pick: str, *, with_poses: bool = True) -> tuple[dict, dict]:
+    """The engine's placement of a fixture from a recorded run: {reference: {position, rotation, mirror}} and where it came from.
+
+    ``with_poses=False`` only finds the circuit (the poses come back empty): a ladder build replaces them, and the engine's
+    pose is a replay of the recorded refinement, which costs about a minute."""
     from . import ladder
     circuit, matched, index, distance = ladder.find_circuit(from_run, fixture, pick=pick)
     poses = {
         s.reference: {"position": [float(s.position[0]), float(s.position[1])],
                       "rotation": s.orientation.rotation, "mirror": s.orientation.mirror}
-        for s in ladder.engine_pose(circuit) if not s.reference.startswith("#")
+        for s in (ladder.engine_pose(circuit) if with_poses else ()) if not s.reference.startswith("#")
     }
     return poses, {"run": from_run.name, "pick": pick, "index": index, "matches": matched, "distance_mm": distance}
 
@@ -331,7 +334,8 @@ def run_experiment(
             command = [str(env.venv_python()), "scripts/schematic_direct_smoke.py", str(artifact), str(artifact / "placement.json")]
         else:
             artifact.mkdir(parents=True, exist_ok=True)
-            poses, origin = recorded_placement(from_run, fixture, picks.get(fixture, "shipped"))
+            # in ladder mode the poses are replaced below (ladder_placement), so only the circuit is looked up here
+            poses, origin = recorded_placement(from_run, fixture, picks.get(fixture, "shipped"), with_poses=placement != "ladder")
             origin["placement"] = placement
             if placement == "ladder":
                 circuit = ladder_mod.find_circuit(from_run, fixture, pick=picks.get(fixture, "shipped"))[0]
