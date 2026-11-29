@@ -11,7 +11,9 @@ changed is not solved again. A first pass builds, ``--jobs`` at a time, the shee
 once, ``KICAD_AI_LADDER_CACHE_ONLY=1``); a second pass builds the others one at a time, because a solve of five seeds uses
 the machine. The exit status is non-zero when a sheet that built stopped building, its netlist is not PASS, or it has more
 wires through a body, shorted nets or crossings than the expected file records; a sheet recorded as a known failure that
-builds now is reported as fixed (run ``--update``). Run with the sandbox's Python (``scripts/ci/sandbox/.work/venv``);
+builds now is reported as fixed (run ``--update``). With ``KICAD_AI_ROUTE_FROM_PLAN=1`` in the environment (passed on to the
+build) the sheets are drawn with the solver's own wires, and the "fallback nets" column counts the nets the router drew
+instead (each listed with its reason below the table); "-" with the switch off. Run with the sandbox's Python (``scripts/ci/sandbox/.work/venv``);
 in a worktree set ``SBX_WORK_DIR`` to the main clone's ``scripts/ci/sandbox/.work``.
 """
 from __future__ import annotations
@@ -94,7 +96,22 @@ def build(sheet: str, seeds: str, *, probe: bool) -> dict:
             result["field_collisions"] = sum(collisions.values())
         except (OSError, ValueError, TypeError, AttributeError):
             result["field_collisions"] = None
+    result.update(fallback_nets(run_dir))
     return result
+
+
+def fallback_nets(run_dir: Path) -> dict:
+    """With ``KICAD_AI_ROUTE_FROM_PLAN=1``: how many wire nets the router drew because the solver's wire could not be
+    drawn (no plan, or the plan failed validation), and why (``routing-policy.json``). Nothing with the switch off."""
+    for folder in sorted((run_dir / "artifacts").glob("schematic-engine-*")):
+        try:
+            planned = json.loads((folder / "routing-policy.json").read_text(encoding="utf-8")).get("planned_wires")
+        except (OSError, ValueError):
+            continue
+        if isinstance(planned, dict):
+            fallbacks = planned.get("fallbacks") or {}
+            return {"fallbacks": len(fallbacks), "fallback_reasons": fallbacks, "planned_drawn": len(planned.get("drawn") or ())}
+    return {}
 
 
 def run_all(sheets: list[str], seeds: str, jobs: int) -> tuple[list[dict], float]:
@@ -121,12 +138,14 @@ def row(outcome: dict) -> list[str]:
     return [outcome["sheet"], "yes" if outcome["built"] else "NO", str(outcome.get("netlist") or "-"),
             number(outcome.get("wire")), str(outcome.get("corners", "-")), str(outcome.get("crossings", "-")),
             str(outcome.get("throughs", "-")), str(outcome.get("shorts", "-")), str(outcome.get("field_collisions", "-")),
+            str(outcome.get("fallbacks", "-")),
             solve if outcome["built"] or outcome.get("solve_seconds") else "-", number(outcome.get("build_seconds"), 0),
             "" if outcome["built"] else (outcome.get("failure") or "")]
 
 
 def table(outcomes: list[dict]) -> str:
-    header = ["sheet", "built", "netlist", "wire mm", "corners", "cross", "through", "short", "fields", "solve s", "build s", "failure"]
+    header = ["sheet", "built", "netlist", "wire mm", "corners", "cross", "through", "short", "fields", "fallback nets",
+              "solve s", "build s", "failure"]
     rows = [header, *(row(o) for o in outcomes)]
     widths = [max(len(r[i]) for r in rows) for i in range(len(header) - 1)]
     return "\n".join("  ".join(cell.ljust(width) for cell, width in zip(r, widths)) + "  " + r[-1] for r in rows).rstrip()
@@ -181,6 +200,9 @@ def main(argv: list[str] | None = None) -> int:
     seeds = FIVE_SEEDS if args.seeds == 5 else FIVE_SEEDS.split(",")[0]
     outcomes, wall = run_all(sheets, seeds, args.jobs)
     print(table(outcomes))
+    for outcome in outcomes:
+        for net, reason in sorted((outcome.get("fallback_reasons") or {}).items()):
+            print(f"fallback: {outcome['sheet']} {net}: {reason}")
     print(f"\n{len(outcomes)} sheets, {sum(1 for o in outcomes if o['built'])} built, wall {wall:.0f} s "
           f"({sum(1 for o in outcomes if o.get('cached'))} solves cached)")
     expected = json.loads(EXPECTED.read_text(encoding="utf-8")) if EXPECTED.is_file() else {}
