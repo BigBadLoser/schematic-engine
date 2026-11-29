@@ -1,0 +1,115 @@
+# Design: supply backbones (a supply net that runs through a chain is drawn as one wire)
+
+Main @ 7c9db0d. Read-only study: no build, solve or check_all was run. The evidence is the 14 fixtures (`tests/fixtures/ladder/*.json`), the human corpus sheets (`scripts/ci/sandbox/corpus_snapshot`), read with `kicad_geometry.measured_scene_from_kicad` + `wire_nets.wire_network`, and the review pictures. The scripts are in this folder: `survey.py`, `human.py`, `rule2.py`.
+
+## 0. What the code does today, and the gap
+
+The roles and the plan already treat these nets as wires. Only the net style and the drawing stage discard that.
+
+- `ladder_roles.classify` already computes `chain_rails = chain_nets & set(rails)` (line 602). These are supply nets that a block declares among its `inputs`/`outputs` and that consecutive chain parts hold, so they are a stage's output and the next stage's input. It then **drops** them from `Roles.rails` (line 694). Example: piaa's `roles.rails` is `{GND}` only.
+- The plan hangs parts from them as wires: piaa `C16`/`D17` hang on wire `+5V` at host `U9.4`, bms `C17`/`C18` on `+3V3` at `L2.2`. The solver also gives such a net a `wire_y` from the row (`ladder_solve._model`, around line 664, which does not look at the style) and lands the hang tips on it.
+- `placement_plan.net_style` makes every `kind` power/ground net `style="power"`. So the solver puts **no wire** on it. It reserves a 7.62 mm stub per pin instead (lines 1333-1355), adds rail-pin slots (lines 879, 994, 1290) and the obstacle rooms in `plan_routes`. `direct_workflow._route_semantic_nets` (line 663) then calls `sch_add_pin_power_terminals` for every pin.
+
+So the plan draws a backbone, and the style and the build turn it into eight stubs. This idea has not been tried before: there is no trace of it in the spec's 4b log or in the git history. The only nearby work is `power_pull` (d1d32b2 to d28e309), which pulls parts and draws no wire.
+
+## 1. The rule
+
+**A supply net is drawn as one wire carrying one power symbol (a *backbone*) when all three of these hold:**
+1. It is a positive or negative supply (never ground) with at least 2 part pins.
+2. It is a chain rail in the roles' sense: a chain net that is also a rail, meaning it is one stage's output and the next stage's input.
+3. Its pins sit on one row cluster, with at most two stragglers. The row cluster is the plan row holding most of its pins: chain parts on that row, parts hung on it, and parts hung from a host on that row. A straggler is any other pin, and every straggler must be on a part with at most 2 pins (an LED resistor, a capacitor, a test point). A multi-pin part on another row means the net reappears at another stage. In that case the net keeps symbols in step 1 and is split into several backbones in step 4.
+
+**Every other power net keeps one symbol per pin.** This covers ground, rails that no stage passes on (op-amp supply pins, bias resistors) and one-pin feeds (VBUS). The criterion uses only the netlist, the block declarations and the plan's rows and hangs. It names no part.
+
+### Rule vs the human originals (all 14 fixtures; supply nets only, ground is below)
+
+"Engine now" is the number of symbols today, one per pin. "Human" gives the number of wire groups among the net's pins and the number of symbols on them.
+
+| sheet | net (pins) | engine now | rule (step 1) | human | agrees? |
+|---|---|---|---|---|---|
+| amp (demo) | +12V (6) | 6 | symbols (a rail: supply attachments, not chain) | KiCad demos are not on this machine | ? |
+| opamp (demo) | +5V (4), -5V (2) | 4, 2 | symbols (rails) | not on machine | ? |
+| buck, lm317 (demos) | none (GND only) | | no change | | |
+| bms_supply | +3V3 (4) | 4 | **wire**, 1 symbol | 1 wire, 2 symbols + PWR_FLAG on it | yes |
+| piaa_power | +24V (2) | 2 | **wire** | 1 wire, 1 symbol | yes |
+| | +5V (7) | 7 | **wire** (R32 a straggler) | 1 wire (104 mm), 1 symbol | yes |
+| | +3V3 (2) | 2 | **wire** | 1 wire, 1 symbol | yes |
+| | VBUS (1) | 1 | symbol | 1 | yes |
+| pmod_hv | +5V (3) | 3 | **wire** | C10+L1 wired; J7 has its own symbol | close (we also join J7) |
+| uno_r4_power | +3.3V (2) | 2 | **wire** (TP17 a straggler) | 1 wire | yes |
+| | +5V (4) | 4 | **wire** | D2+R36+TP16 wired; U5 has its own symbol 8 mm away | close |
+| | VDD (5) | 5 | **wire** (C13, TP15 stragglers) | 1 wire, 5 pins | yes |
+| | VCC (3) | 3 | symbols (no block declares it) | 1 wire J5-D1-TP14 | **no** |
+| tally_power | +3V3 (4) | 4 | **wire** (R24, TP15) | 1 wire | yes |
+| | +5V (9) | 9 | symbols (U7 is on another row) | 6 groups (C26+U7, D3+R23+TP16, 4 single) | partly (step 4) |
+| | +BATT (5) | 5 | symbols (SW6, 3 pins) | 2 groups | partly (step 4) |
+| | +VIN (5) | 5 | symbols (U6 on another row) | 2 groups | partly (step 4) |
+| tally_timecode | +3V3 (4) | 4 | symbols (rail) | C19+R18+U5 wired; R20 single | partly |
+| gamma_preamp | VCC (5) | 5 | symbols (rail) | 5 symbols | yes |
+| pico_hbridge | VCC (3) | 3 | symbols (rail) | Q1+Q2 wired; J1 single | partly |
+| gamma_sipm, bitaxe | none (bitaxe uses labels) | | | | |
+
+**Ground** stays one symbol per pin. That is also what the human does on every sheet, with two exceptions: the ground pins of one part are joined (bms U3.1+9, piaa U9.3+5, uno U3.6+13, J5.2+3), and tally_power draws grounded capacitor rows. Both belong to review cause 3, not to this rule.
+
+**Disagreements, and whether they matter:**
+- uno VCC: the jack-to-diode net sits inside the dc_jack block, and no block declares it. That matters on one net. The fix is a roles extension in step 4: a rail that is the only path from a block's seed to its sink is a chain net of that block.
+- The tally_power +5V/+BATT/+VIN family: the human draws each of these as 2 to 6 local wires, and the rule keeps them all as symbols. Nothing gets worse than today. Step 4 adds the splitting.
+- tally_timecode, pico: the human joins a bypass capacitor to its chip pin and joins two matched pins. These are other idioms (review causes 2 and 3) and outside this rule.
+- pmod J7 and uno U5: the rule also wires a pin that the human gave its own symbol. A reader would not call this worse.
+
+Of the 15 supply nets with 2 or more pins, 8 are wired. The human wires all 8, though 2 of them with one pin split off. Only one net the human wires fully is missed (uno VCC). No demo changes.
+
+## 2. Where it lives
+
+- **Roles** (`ladder_roles.py`): expose what is already computed. Add `Roles.chain_rails: tuple[str, ...]` (sorted) instead of only subtracting it from `rails`, about 5 lines.
+- **Plan** (`ladder_plan.py`): add `Plan.backbones: dict[net, Backbone(pins, symbol_pin)]`, computed in `plan_and_layout`/`plan_from_record` from the rows and hangs using the rule above. Serialise it as an optional key so old fixtures still load. `symbol_pin` is where the one symbol goes: the backbone pin of the first chain part in flow order (the producer's output pin, e.g. U9.4 on piaa). Add a helper `wired_nets(plan, nets)` that returns the Connections with `style="wire"` for the backbone nets. This is new plan data built on the existing trunk/hang machinery, not a new role, because `plan_routes` already draws a net with 3 or more pins as a trunk at the height of its hangs.
+- **Solver** (`ladder_solve.py`): this needs almost no change, because a backbone simply arrives with `style="wire"`. The consequences are:
+  - Its pins lose the per-pin stub and slot reservations, so rows tighten.
+  - It gains wire length and crossing terms. Stragglers (piaa R32/D18, uno TPs) are now pulled toward the backbone, which addresses part of review cause 2.
+  - One new item: keep the existing power terminal reservation (the `power_rects` path) for `symbol_pin` only, so the one symbol is guaranteed room.
+  - `power_pull` reads only `style=="power"` nets, so backbones leave it automatically.
+- **Sandbox** (`scripts/ci/sandbox/sbx/ladder.py` `_placements`, `fixture_document`): apply `wired_nets` after `plan_and_layout` and before `legalise`/`describe`, and record backbones in the fixtures. Pass the backbone pins to the build by setting `NetIntent.routing="wire"` on those nets. Step 4 adds a pin subset.
+- **Drawing** (`direct_workflow._route_semantic_nets`): a power net with `routing=="wire"` goes to `wire_net(semantic endpoints)`, so it joins the one grouped `sch_route_relation_connection` call. Its symbol and flags are added **after** that call:
+  - One power symbol at `symbol_pin`'s wire: a new `sch_attach_power_symbol` in `mcp_extended_server.py` that writes the symbol, then reuses `flag_attachment.plan_flag_attachment` + `flag_edit.attach_flag` (the code `sch_attach_power_flags` already uses to stand a power-library symbol on a wire of its net). It prefers the reserved spot, then any free point on the wire. If neither is free, it falls back to today's terminal at `symbol_pin`, so the build never fails. A net with no library symbol gets one global label, as `sch_add_pin_power_terminals` does now (labels for power nets are allowed).
+  - **PWR_FLAG**: unchanged mechanism. `sch_attach_power_flags` rides on the backbone wire, which is what the human did on bms (a PWR_FLAG on the +3V3 wire). It must run after the route call, not after terminals.
+
+## 3. Steps
+
+1. **Decision and style only, offline.** Add `Roles.chain_rails`, `Plan.backbones`, `wired_nets` and their unit tests, then solve plus `plan_routes` pictures (sandbox `picture`) for piaa, bms and pmod. The demos: their nets and plans come out byte-identical (they have no backbone). That *is* the demo evidence: assert identical Connections and the same cached placements.
+   - Expected piaa picture: one horizontal +5V wire at U9.FB height from U9.4 to U10.VI, with C16 and D17 hanging below, L1 rising from U9.OUT to it and R32 pulled under it. +24V becomes a short J8-D14 wire, +3V3 a U10.VO-C17 wire.
+   - Expected bms picture: L2-R28 become one +3V3 run, with C17/C18 hanging below (today they stand above with their own symbols).
+   - A defect to expect: **D16 (piaa) and D2 (uno) sit on the row between two pins of the same backbone.** The wire must pass the diode's body, or detour around it, to reach U10/U5. That is step 2.
+   - Size: 3 files, about 120 lines plus about 80 lines of tests. Risk: low (no build path touched).
+2. **Plan: blocks that only feed or only load a backbone hang from it.** A block whose input is a supply with no other pin on the sheet (VBUS) and whose output is a backbone does not sit on the row. It hangs as a column on the supply side, like the human's D16. A block with no outputs fed only by a backbone (piaa power_led) hangs below it. Files: `ladder_layout.py`, `ladder_plan.py`, about 100 lines. Risk: medium (the row grammar), but only sheets with backbones change.
+3. **Drawing.** The `direct_workflow` routing branch, `sch_attach_power_symbol`, the solver's `symbol_pin` reservation and the flag ordering. Build piaa, bms, pmod and uno, take pictures, update `expected.json` for the changed sheets. Files: `direct_workflow.py`, `mcp_extended_server.py`, `ladder_solve.py`, about 150 lines. Risk: **high**, see section 4.
+4. **Splitting and extensions.**
+   - A net whose pins fall on several rows becomes one backbone per row cluster, each with one symbol (tally_power's +5V/+BATT/+VIN). This needs `Connection` to carry a pin subset, or a split name such as `+5V~2` for the remainder in the solver plus a pin list for the build.
+   - A one-pin tap on a backbone becomes an attachment: the tap rule in `classify` (line 617) excludes all rails today.
+   - The block-internal rail rule fixes uno VCC.
+   - About 150 lines. Risk: medium.
+5. **Revisit `power_pull`** (see below).
+
+## 4. What gets worse or is at risk
+
+- **Wire length and crossings go up by design.** piaa's +5V alone is about 100 mm in the human sheet. The checker table's wire mm rises on piaa, bms, pmod, uno and tally_power. Crossings can appear where a signal used to pass between two stubs and now meets a continuous horizontal wire (pmod +5V vs +HV is already crossed today). Numbers need a solve; I could not determine them.
+- **The router does not follow the plan.** `wire_net` with 3 or more pins goes to `plan_shared_net` (the router's own Steiner tree), not the solver's planned trunk. A 7-pin backbone is the longest net these sheets have, so this is the main build risk. HANDOFF item (2) ("router follows the solver's planned wires") reduces it.
+- **tally_power** builds only narrowly, and +3V3 becomes a wire reaching R24 (the power LED) and TP15. If that build breaks, the fallback is that a straggler that is a hang of another hang (R24) does not count as a straggler.
+- **Symbol placement:** if the reserved spot is taken by text or flags, the symbol may land at a less natural junction. The fallback keeps the build alive.
+- **Demos:** the rule leaves all four unchanged. ampac's +12V feeds collector and bias resistors that hang *above* their own wires (supply attachments). No stage passes it on, so it stays 6 symbols. Whether KiCad's own ampac drawing wires +12V I could not check (the demo sheets are not on this machine). The review's complaint there (six heights) is an alignment issue of the same family as cause 3.
+- **`power_pull`:** backbones leave it, since it reads only `style=="power"` nets. It cannot be retired after step 1: uno still has J5/TP14 on the undeclared VCC net, and the other test points become wired only in step 4. Recommendation: log in check_all whether the pull re-solve fires. Retire it when it fires on no sheet after step 4, and drop the HANDOFF idea of making it always-on.
+
+## 5. Questions for the owner
+
+1. **May the rule rely on blocks' declared inputs/outputs?** These are written per circuit in `sbx/corpus.py`, and the intent author provides them in the companion. *Recommend yes.* They are design input, not circuit names, and roles already depend on them. Step 4 adds a structural fallback for undeclared internal rails.
+2. **Wire the whole net with at most 2 small stragglers first, and split per row later (step 4)?** *Recommend yes.* It changes nothing on nets where it is unsure.
+3. **ampac +12V:** leave it as symbols under this rule, and treat "a block's supply attachments share one supply line" as a separate later rule judged by picture, together with the ground baseline (cause 3)? *Recommend yes*, because it is a different idiom and the demos are the gate.
+4. **Order relative to "router follows the plan":** *Recommend* steps 1 and 2 now (offline, plan only), and step 3 after or together with the router work. Step 3 can still go first if the owner accepts more fallback symbols and some detours on 4 or 5 corpus sheets.
+5. **Where the one symbol goes:** at the producer's output pin, reserved by the solver (deterministic), or wherever the attachment finds room? *Recommend the producer pin*, with free placement only as the fallback.
+6. **Negative supplies:** wire them under the same rule when they are chain rails, with the symbol hanging? *Recommend yes* (no fixture has one today).
+
+## Owner's decisions (2026-11-29)
+
+All six questions answered yes, as recommended: the rule may rely on the blocks' declared inputs and outputs; whole nets are
+wired first and nets that span rows are split later; ampac's +12V stays symbols (a shared supply line is a separate later
+rule); steps 1 and 2 now, step 3 together with "the router follows the solver's wires"; the one symbol goes at the producing
+pin; negative supplies follow the same rule.
