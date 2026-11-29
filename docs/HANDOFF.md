@@ -21,6 +21,12 @@ The engine is the drawing half of BigBadLoser/kicad-ai-engineering-companion, a 
   made; changes and additions to an existing sheet come later as a project progresses. So drawing a whole sheet from
   nothing is the right first target; drawing a block into existing work, and hierarchy (POWER, MCU, DISPLAY as
   sheets), are later items.
+- **How microcontroller sheets are meant to work (owner, 2026-11-29):** the sheet is cut into its blocks, joined by
+  label stubs; the engine as it is, with its rules, runs on each block; the blocks are then arranged. Pieces: the
+  blocks come from the intent; a cut rule (a net crossing a block boundary becomes a label stub on each side, supply
+  nets stay power symbols); the per-block run (exists; a hub block with many label stubs is untested); the arrangement
+  of blocks as titled regions on a grid (missing: the old block floorplanner went with the trial loop). Human
+  baselines: `docs/reviews/2026-11-29-mcu-baselines.md`.
 - **Microcontroller sheets with named nets are central**, not a later extra; the corpus is mostly power and analogue.
 - **It runs on the user's Windows machine** while they wait; results must not depend on the platform (Windows and
   Linux have already differed on two sheets), and minutes per sheet is slow for a conversation.
