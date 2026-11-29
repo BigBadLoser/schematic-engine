@@ -396,7 +396,8 @@ def render_function(
         if net.kind == "signal":
             if net.name in flag_of:             # a power input on an ordinary net: a flag declares it driven
                 flag = flag_of[net.name]
-                lines.append(f"            NetIntent({net.name!r}, ({pins}, _p({flag!r}, '1')), routing=\"auto\",")
+                routing = f"routing=\"label\", scope={net.label_scope!r}" if net.label_scope else "routing=\"auto\""
+                lines.append(f"            NetIntent({net.name!r}, ({pins}, _p({flag!r}, '1')), {routing},")
                 lines.append(f"                      drivers=(_p({flag!r}, '1'),), expected_driver_count=1),")
             elif net.label_scope:
                 lines.append(f"            NetIntent({net.name!r}, ({pins},), routing=\"label\", scope={net.label_scope!r}),")

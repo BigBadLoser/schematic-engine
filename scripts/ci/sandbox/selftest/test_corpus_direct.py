@@ -167,3 +167,25 @@ class BenchSheetTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class CutTests(unittest.TestCase):
+    """A block drawn on its own: the nets that leave it become labels; references from a KiCad 6 instance table."""
+
+    def test_a_net_that_leaves_the_block_is_named_as_crossing_and_keeps_only_the_pins_inside(self):
+        part = lambda r: demos.Part(r, "Device", "R", "1k", ("1", "2"))  # noqa: E731
+        netlist = demos.Netlist({r: part(r) for r in ("R1", "R2", "R3")}, (
+            demos.Net("/SIG", (("R1", "1", "passive"), ("R3", "1", "passive"))),
+            demos.Net("Net-(R1-Pad2)", (("R1", "2", "passive"), ("R2", "1", "passive"))),
+        ))
+        inside, crossing = corpus.cut(netlist, {"R1", "R2"})
+        self.assertEqual(set(inside.parts), {"R1", "R2"})
+        self.assertEqual(crossing, {"SIG"})
+        self.assertEqual([n.nodes for n in inside.nets if n.name == "/SIG"], [(("R1", "1", "passive"),)])
+
+    def test_kicad6_references_come_from_the_instance_table(self):
+        text = ('(kicad_sch\n  (symbol (lib_id "Device:C") (at 1 2 0) (unit 1)\n    (uuid aa-1)\n'
+                '    (property "Reference" "C?" (id 0) (at 0 0 0))\n  )\n'
+                '  (symbol_instances\n    (path "/aa-1"\n      (reference "C7") (unit 1))\n  )\n)\n')
+        self.assertIn('(property "Reference" "C7"', corpus.instance_references(text))
+        self.assertEqual(corpus.instance_references("(kicad_sch)"), "(kicad_sch)")

@@ -38,7 +38,7 @@ from sbx import corpus, env, placement_cache  # noqa: E402
 DEMO_PICKS = {"demo_buck": 7, "demo_lm317": 5, "demo_opamp": 11, "demo_ampac": 5}
 DEMO_SOURCE = "rec-1"
 FIVE_SEEDS = "7,11,13,17,19"
-SHEETS = [*DEMO_PICKS, *(f"corpus_{name}" for name in sorted(corpus.CIRCUITS))]
+SHEETS = [*DEMO_PICKS, *(f"corpus_{name}" for name, entry in sorted(corpus.CIRCUITS.items()) if not entry.probe)]
 
 
 def sandbox_command(sheet: str, label: str) -> list[str]:
