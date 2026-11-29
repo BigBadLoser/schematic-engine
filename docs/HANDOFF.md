@@ -8,6 +8,24 @@ parts in 4c, and a record of every solver experiment with its numbers). Last upd
 It draws a KiCad 10 schematic from a netlist so that a person would accept it as drawn by hand. It is judged against
 KiCad's demo sheets and a corpus of open-hardware sheets, by pictures first and counts second.
 
+## Where it is used (read 2026-11-29 from the companion repository's v3 specification)
+
+The engine is the drawing half of BigBadLoser/kicad-ai-engineering-companion, a Windows desktop assistant for KiCad 10
+("the model chooses intent; deterministic software performs mechanics"). What that means for this engine:
+
+- **Its input comes from a language model**, as a semantic design: functional blocks (members, category, purpose),
+  interfaces (a rail, a bus, a signal; kind and participants) and relationships. Blocks will exist; whether each
+  block's inputs and outputs are stated as cleanly as the hand-written ones in `scripts/ci/sandbox/sbx/corpus.py` is
+  not settled: the companion has no code yet that builds this engine's intent (its main branch is read-only).
+- **Typical requests are edits, not whole sheets:** "add a USB-C programming interface for this ESP32", "replace the
+  LDO with a buck regulator". A new block is drawn next to work that already exists, and hierarchy carries the
+  architecture (POWER, MCU, DISPLAY as sheets). The engine today only draws one whole sheet from nothing.
+- **Microcontroller sheets with named nets are central**, not a later extra; the corpus is mostly power and analogue.
+- **It runs on the user's Windows machine** while they wait; results must not depend on the platform (Windows and
+  Linux have already differed on two sheets), and minutes per sheet is slow for a conversation.
+- The specification asks for: consistent signal flow, local wires, meaningful net names, clean alignment, reasonable
+  spacing, useful headings.
+
 ## How the owner wants the work done
 
 These are standing rules from the owner; keep them.
