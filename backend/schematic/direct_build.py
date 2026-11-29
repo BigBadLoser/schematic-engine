@@ -13,6 +13,7 @@ and captions are written by ``_place_fields`` itself, so their time is in ``fiel
 from __future__ import annotations
 
 import json
+import re
 import shutil
 from dataclasses import replace
 from pathlib import Path
@@ -21,7 +22,7 @@ from typing import Any, Mapping
 from backend.kicad.netlist import parse_kicad_xml
 from backend.kicad.transaction import SchematicFileTransaction
 
-from . import timing
+from . import planned_wires, timing
 from .connectivity import verify_intent_netlist
 from .designators import split_unit, unit_reference
 from .intent import SchematicIntent, SymbolIntent, expand_units
@@ -174,6 +175,31 @@ def _checks(workflow: Any, root: Path, schematic_file: Path, intent: SchematicIn
     }
 
 
+_NO_EXIT = re.compile(r"No unobstructed power terminal exit from (\S+) at \(([-\d.]+), ([-\d.]+)\)")
+PLAN_TRIES = 3
+
+
+def _route(workflow: Any, root: Path, schematic_file: Path, intent: SchematicIntent) -> Any:
+    """``_route_semantic_nets``; with the planned wires on, a power pin whose terminal finds no exit beside them sends
+    the planned nets near it to the router on another try from the same sheet (``planned_wires.KEEP_CLEAR_MM``), at most
+    ``PLAN_TRIES`` times. Each such net is recorded as ``fallback:terminal_room:<pin>``."""
+    if not planned_wires.enabled() or not getattr(workflow, "_planned_wires", None):
+        return workflow._route_semantic_nets(root, schematic_file, intent)
+    saved = schematic_file.read_bytes()
+    workflow._planned_keep_clear = []
+    for attempt in range(PLAN_TRIES):
+        try:
+            return workflow._route_semantic_nets(root, schematic_file, intent)
+        except Exception as error:
+            found = _NO_EXIT.search(str(error))
+            if found is None or attempt == PLAN_TRIES - 1:
+                raise
+            schematic_file.write_bytes(saved)
+            workflow._planned_keep_clear.append(
+                {"point": [float(found.group(2)), float(found.group(3))], "label": found.group(1)})
+    raise AssertionError("unreachable")
+
+
 def build_direct(
     workflow: Any, root: Path, schematic_file: Path, intent: SchematicIntent, placement: Mapping[str, Placement],
     planned_wires: Mapping[str, Mapping[str, Any]] | None = None,
@@ -223,7 +249,7 @@ def build_direct(
             placed = _apply_placement(workflow, root, schematic_file, intent, placement)
         with timing.stage("terminals_and_routes"):
             no_connects = workflow._apply_no_connects(root, schematic_file, intent)
-            routes = workflow._route_semantic_nets(root, schematic_file, intent)
+            routes = _route(workflow, root, schematic_file, intent)
             junctions = workflow._write(root, schematic_file, "sch_add_missing_junctions", {})
         with timing.stage("fields"):      # includes the net names and block captions (`_write_names_and_captions`)
             fields_placed = workflow._place_fields(root, schematic_file, intent)

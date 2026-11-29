@@ -509,14 +509,21 @@ class DirectWorkflow:
         planned = self._planned_wires or {}
         sources: dict[str, str] = {}
         payload: list[dict[str, Any]] = []
+        # A power flag on a wire net is not in the solver's plan: it stays out of the validation and rides on the
+        # planned wire afterwards (sch_attach_power_flags), as a supply's flag rides on its terminal's wire.
+        flags_of: dict[str, list[str]] = {}
+        hosts_of: dict[str, list[str]] = {}
         for net in intent.all_nets:
             if net.kind in {"power", "ground"} or labelled(net) or len(net.endpoints) < 2:
                 continue
+            semantic = [e for e in net.endpoints if not _is_authoring_auxiliary(intent, e.reference)]
+            flags_of[net.name] = [e.reference for e in net.endpoints if _is_authoring_auxiliary(intent, e.reference)]
+            hosts_of[net.name] = [e.token for e in semantic]
             plan = planned.get(net.name)
             if plan is None:
                 sources[net.name] = "fallback:no_plan"
                 continue
-            if set(plan["tips"]) != {endpoint.token for endpoint in net.endpoints}:
+            if set(plan["tips"]) != {endpoint.token for endpoint in semantic}:
                 sources[net.name] = "fallback:plan_pins_differ"
                 continue
             payload.append({
@@ -527,9 +534,12 @@ class DirectWorkflow:
         result: dict[str, Any] = {}
         if payload:
             try:
+                wire_flags = sorted({flag for item in payload for flag in flags_of[item["net"]]})
+                keep_clear = list(getattr(self, "_planned_keep_clear", None) or [])
                 result = self._write(
                     root, schematic_file, "sch_draw_planned_wires",
-                    {"nets": payload, "ignore_references": list(riding_flags)},
+                    {"nets": payload, "ignore_references": sorted({*riding_flags, *wire_flags}),
+                     **({"keep_clear": keep_clear} if keep_clear else {})},
                 )
                 self._assert_authoring_result("Planned wires", result)
             except Exception as error:     # the tool failing sends every planned net to the router
@@ -545,6 +555,20 @@ class DirectWorkflow:
                 else:
                     reason = reasons.get(name) or ("tool_error" if "error" in result else "not_drawn")
                     sources[name] = f"fallback:{reason}"
+        flags = [{"reference": flag, "hosts": hosts_of[net]}
+                 for net, source in sorted(sources.items()) if source == "solver_plan" for flag in flags_of[net]]
+        stranded: dict[str, list[str]] = {}
+        if flags:
+            try:
+                attached = self._write(root, schematic_file, "sch_attach_power_flags", {"flags": flags})
+            except Exception as error:     # a flag that cannot ride is wired to its net by the router
+                attached = {"attached": [], "unplaced": [f["reference"] for f in flags], "error": str(error)[:300]}
+            routes.append(attached)
+            unplaced = set(attached.get("unplaced", ()))
+            for net, source in sources.items():
+                if source == "solver_plan" and unplaced & set(flags_of[net]):
+                    stranded[net] = sorted(unplaced & set(flags_of[net]))
+        self._planned_stranded_flags = stranded
         fallbacks = {net: source for net, source in sorted(sources.items()) if source != "solver_plan"}
         summary = {
             "switch": planned_wires.ROUTE_FROM_PLAN_ENV,
@@ -552,6 +576,9 @@ class DirectWorkflow:
             "drawn": sorted(net for net, source in sources.items() if source == "solver_plan"),
             "fallbacks": fallbacks,
             "text_warnings": result.get("text_warnings", []),
+            "flags_on_planned_wires": [f["reference"] for f in flags],
+            "flags_wired_by_router": stranded,
+            "keep_clear": list(getattr(self, "_planned_keep_clear", None) or []),
             **({"error": result["error"]} if "error" in result else {}),
         }
         return sources, summary
@@ -862,6 +889,15 @@ class DirectWorkflow:
                 label_net(net, endpoints)
             elif source != "solver_plan":
                 wire_net(net, endpoints)
+            else:
+                # a flag that found no place on its planned wire is wired to the net's first pin by the router
+                hub = next(e for e in endpoints if not _is_authoring_auxiliary(intent, e.reference))
+                for flag in (getattr(self, "_planned_stranded_flags", None) or {}).get(net.name, ()):
+                    pin = next(e.pin for e in endpoints if e.reference == flag)
+                    pending_local_connections.append({
+                        "id": f"{net.name}:{hub.token}->{flag}.{pin}", "net": net.name,
+                        "ref1": hub.reference, "pin1": hub.pin, "ref2": flag, "pin2": pin,
+                    })
 
             decisions.append(
                 {

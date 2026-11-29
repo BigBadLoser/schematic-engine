@@ -1222,8 +1222,12 @@ def build_extended_server(profile: str = "schematic_authoring"):
     async def sch_draw_planned_wires(
         nets: list[dict[str, Any]],
         ignore_references: list[str] | None = None,
+        keep_clear: list[dict[str, Any]] | None = None,
     ) -> str:
         """Draw the solver's planned wires, validated, in one transaction (``backend.schematic.planned_wires``).
+
+        ``keep_clear`` (``[{"point": [x, y], "label": "B1.4"}]``) are pin tips whose terminal found no exit on an earlier
+        try: a net passing near one is left to the router.
 
         ``nets`` is ``[{"net", "tips": {"U1.3": [x, y]}, "routes": [[[x, y], ...]]}]`` in the solver's frame. The
         translation to the sheet is found from the pin tips; each net is checked with the router's predicates (bodies,
@@ -1262,7 +1266,9 @@ def build_extended_server(profile: str = "schematic_authoring"):
 
             _transactional_write_to_schematic(mutator)
 
-        drawing = planned_wires.draw(given, view, write)
+        clear = [((float(item["point"][0]), float(item["point"][1])), str(item.get("label", "")))
+                 for item in keep_clear or ()]
+        drawing = planned_wires.draw(given, view, write, clear)
         return json.dumps(drawing.to_dict(), sort_keys=True)
 
     @server.tool()

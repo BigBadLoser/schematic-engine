@@ -134,6 +134,35 @@ def touches_box(segment: Segment, box: Box) -> bool:
     return top <= ay <= bottom and max(min(ax, bx), left) <= min(max(ax, bx), right)
 
 
+NEAR_MM = 0.05     # conductors this close are one line in the drawing (the solver's integer scale leaves 1e-3 mm offsets)
+
+
+def conflicts(a: Segment, b: Segment, eps: float = NEAR_MM) -> bool:
+    """Would these two orthogonal segments read as joined: a touch, a T, an end on the other, or a collinear overlap,
+    each within ``eps`` (``route_simplification.connects_or_overlaps``, with a drawing's tolerance rather than a float's)?
+    Two wires that cross in the interior of both do not."""
+    (x1, y1), (x2, y2) = a
+    (x3, y3), (x4, y4) = b
+    a_vertical, b_vertical = abs(x1 - x2) < EPS, abs(x3 - x4) < EPS
+    if a_vertical == b_vertical:
+        if a_vertical:
+            return abs(x1 - x3) <= eps and max(min(y1, y2), min(y3, y4)) <= min(max(y1, y2), max(y3, y4)) + eps
+        return abs(y1 - y3) <= eps and max(min(x1, x2), min(x3, x4)) <= min(max(x1, x2), max(x3, x4)) + eps
+    (hx1, hy), (hx2, _) = b if a_vertical else a
+    (vx, vy1), (_, vy2) = a if a_vertical else b
+    if not (min(hx1, hx2) - eps <= vx <= max(hx1, hx2) + eps and min(vy1, vy2) - eps <= hy <= max(vy1, vy2) + eps):
+        return False
+    return min(abs(vx - hx1), abs(vx - hx2)) <= eps or min(abs(hy - vy1), abs(hy - vy2)) <= eps
+
+
+def near_point(point: Point, segment: Segment) -> float:
+    """The largest axis distance from a point to the nearest point of an orthogonal segment (Chebyshev)."""
+    (ax, ay), (bx, by) = segment
+    nx = min(max(point[0], min(ax, bx)), max(ax, bx))
+    ny = min(max(point[1], min(ay, by)), max(ay, by))
+    return max(abs(point[0] - nx), abs(point[1] - ny))
+
+
 def leaves_outward(tip: Point, other: Point, normal: Point) -> bool:
     return (other[0] - tip[0]) * normal[0] + (other[1] - tip[1]) * normal[1] > EPS
 
@@ -327,8 +356,6 @@ def validate_net(net: str, segments: Sequence[Segment], own: Iterable[str], view
     no segment touches, ends on or overlaps a conductor already on the sheet or another planned net's (``others``);
     crossing one in the interior of both is allowed, as KiCad connects nothing there. Measured text is an obstacle;
     estimated text (a field the field placer moves afterwards, a pin name's estimate) only warns."""
-    from .route_simplification import connects_or_overlaps
-
     own_tokens = set(own)
     own_tips = {token: view.pins[token] for token in own_tokens if token in view.pins}
     owner_tips: dict[str, list[tuple[Point, Point]]] = {}
@@ -346,10 +373,10 @@ def validate_net(net: str, segments: Sequence[Segment], own: Iterable[str], view
             if not escape:
                 return f"body:{owner} on {a}->{b}", warnings
         for token, point in view.pins.items():
-            if token not in own_tokens and on_segment(point, (a, b)):
+            if token not in own_tokens and on_segment(point, (a, b), NEAR_MM):
                 return f"foreign_pin:{token}", warnings
         for wire in (*view.wires, *others):
-            if connects_or_overlaps((a, b), wire):
+            if conflicts((a, b), wire):
                 return f"conductor:{wire[0]}->{wire[1]}", warnings
         for text in view.text:
             at_own_pin = text.kind in ("pin_name", "pin_number") and any(
@@ -380,11 +407,17 @@ class Drawing:
         }
 
 
-def plan_drawing(nets: Mapping[str, Mapping[str, Any]], view: SheetView) -> Drawing:
+KEEP_CLEAR_MM = 7.62    # a power pin whose terminal found no exit keeps this much room around its tip on the next try
+
+
+def plan_drawing(nets: Mapping[str, Mapping[str, Any]], view: SheetView,
+                 keep_clear: Sequence[tuple[Point, str]] = ()) -> Drawing:
     """Which planned nets can be drawn as planned, where, and why the others cannot (see the module docstring).
 
     ``nets`` is ``{net: {"tips": {token: (x, y)}, "routes": [[(x, y), ...]]}}`` in the solver's frame. Nets are taken in
-    name order; each is judged against the sheet and the nets accepted before it."""
+    name order; each is judged against the sheet and the nets accepted before it. ``keep_clear`` are pin tips (with a
+    label) whose terminal found no exit beside the planned wires on an earlier try: a net with a segment within
+    ``KEEP_CLEAR_MM`` of one goes to the router, which draws after the terminals."""
     planned = {net: {t: (float(p[0]), float(p[1])) for t, p in item["tips"].items()} for net, item in nets.items()}
     translation, rejected = derive_translation(planned, view.pins)
     accepted: dict[str, list[Segment]] = {}
@@ -396,6 +429,11 @@ def plan_drawing(nets: Mapping[str, Mapping[str, Any]], view: SheetView) -> Draw
             continue
         tips = {token: view.pins[token] for token in planned[net]}
         segments, problem = net_segments(nets[net]["routes"], translation, tips)
+        if problem is None:
+            blocked = next((label for point, label in keep_clear
+                            if any(near_point(point, s) < KEEP_CLEAR_MM for s in segments)), None)
+            if blocked is not None:
+                problem = f"terminal_room:{blocked}"
         if problem is None:
             others = [s for done in accepted.values() for s in done]
             problem, found = validate_net(net, segments, planned[net], view, others)
@@ -409,9 +447,9 @@ def plan_drawing(nets: Mapping[str, Mapping[str, Any]], view: SheetView) -> Draw
 
 
 def draw(nets: Mapping[str, Mapping[str, Any]], view: SheetView,
-         write: Callable[[list[tuple[str, Segment]]], Any]) -> Drawing:
+         write: Callable[[list[tuple[str, Segment]]], Any], keep_clear: Sequence[tuple[Point, str]] = ()) -> Drawing:
     """``plan_drawing``, then every accepted segment handed to ``write`` in one call (one transaction on the sheet)."""
-    drawing = plan_drawing(nets, view)
+    drawing = plan_drawing(nets, view, keep_clear)
     batch = [(net, segment) for net, segments in sorted(drawing.accepted.items()) for segment in segments]
     if batch:
         write(batch)

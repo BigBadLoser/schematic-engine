@@ -125,6 +125,23 @@ class ValidationTests(unittest.TestCase):
         }, view)
         self.assertTrue(back.rejected["A"].startswith("body:R1"), back.rejected)
 
+    def test_two_nets_a_thousandth_of_a_millimetre_apart_are_one_line_and_rejected(self):
+        view = sheet(resistor("R1", 20, 30), resistor("R2", 40, 30), resistor("R3", 20, 50), resistor("R4", 40, 50))
+        drawing = planned_wires.plan_drawing({
+            "A": net({"R1.2": (28, 30), "R2.1": (40, 30)}, [(28, 30), (34, 30), (34, 40), (40, 40), (40, 30)]),
+            "B": net({"R3.2": (28, 50), "R4.1": (40, 50)}, [(28, 50), (34.001, 50), (34.001, 35), (36, 35), (36, 50)],
+                     [(36, 50), (40, 50)]),
+        }, view)
+        self.assertTrue(drawing.rejected["B"].startswith("conductor:"), drawing.rejected)
+
+    def test_a_net_near_a_pin_that_needs_terminal_room_goes_to_the_router(self):
+        view = sheet(resistor("R1", 20, 30), resistor("R2", 40, 30))
+        given = {"A": net({"R1.2": (28, 30), "R2.1": (40, 30)}, [(28, 30), (40, 30)])}
+        drawing = planned_wires.plan_drawing(given, view, keep_clear=[((34.0, 33.0), "U1.4")])
+        self.assertEqual(drawing.rejected, {"A": "terminal_room:U1.4"})
+        far = planned_wires.plan_drawing(given, view, keep_clear=[((34.0, 45.0), "U1.4")])
+        self.assertIn("A", far.accepted)
+
     def test_estimated_text_only_warns(self):
         parts = resistor("R1", 20, 30) + resistor("R2", 40, 30) + [
             GeometryItem("R2:field:Value", K.VALUE, "R2", Bounds(33, 29, 36, 31), measurement="estimated"),
@@ -232,6 +249,34 @@ class WorkflowFallbackTests(unittest.TestCase):
         self.assertEqual(engines, {"A": "solver_plan", "B": "fallback:body:R9 on (1, 2)->(3, 2)", "C": "fallback:no_plan"})
         self.assertEqual(policy["planned_wires"]["drawn"], ["A"])
 
+    def test_a_flag_on_a_wire_net_rides_on_the_planned_wire(self):
+        intent = SchematicIntent(
+            symbols=(*wire_intent().symbols, SymbolIntent("#FLG1", "power", "PWR_FLAG", "PWR_FLAG", authoring_auxiliary=True)),
+            nets=(NetIntent("A", (PinEndpoint("R1", "2"), PinEndpoint("R2", "1"), PinEndpoint("#FLG1", "1")), routing="wire"),
+                  *wire_intent().nets[1:]),
+        )
+        reply = {"drawn": [{"net": "A"}, {"net": "B"}], "rejected": []}
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            workflow = object.__new__(DirectWorkflow)
+            workflow._artifact_root = root
+            workflow._write = Mock(side_effect=lambda _r, _f, name, _a: reply if name == "sch_draw_planned_wires"
+                                   else {"attached": [], "unplaced": ["#FLG1"]} if name == "sch_attach_power_flags"
+                                   else {"status": "OK"})
+            workflow._assert_authoring_result = Mock()
+            workflow._layout_policy = SimpleNamespace(tight_terminals=True)
+            workflow._bring_flags_within_reach = Mock(return_value=[])
+            workflow._planned_wires = self.PLAN
+            with mock.patch.dict(os.environ, {planned_wires.ROUTE_FROM_PLAN_ENV: "1"}):
+                workflow._route_semantic_nets(root, root / "unused.kicad_sch", intent)
+            calls = [(call.args[2], call.args[3]) for call in workflow._write.call_args_list]
+        drawn = calls[0][1]
+        self.assertIn("#FLG1", drawn["ignore_references"])
+        self.assertEqual([c for c in calls if c[0] == "sch_attach_power_flags"][0][1]["flags"],
+                         [{"reference": "#FLG1", "hosts": ["R1.2", "R2.1"]}])
+        routed = [payload for name, payload in calls if name == "sch_route_relation_connection"][0]["connections"]
+        self.assertEqual(sorted((c["net"], c["ref2"]) for c in routed), [("A", "#FLG1"), ("C", "R1")])
+
     def test_the_switch_off_is_todays_path(self):
         calls, policy = self.run_workflow(self.PLAN, {}, switch="")
         names = [name for name, _payload in calls]
@@ -240,6 +285,29 @@ class WorkflowFallbackTests(unittest.TestCase):
         self.assertEqual(sorted({c["net"] for c in routed[0]["connections"]}), ["A", "B", "C"])
         self.assertNotIn("planned_wires", policy)
         self.assertTrue(all("routing_engine" not in d for d in policy["decisions"] if "selected" in d))
+
+
+class TerminalRoomRetryTests(unittest.TestCase):
+    def test_a_terminal_with_no_exit_retries_from_the_same_sheet_with_room_kept_round_its_pin(self):
+        from backend.schematic import direct_build
+        with tempfile.TemporaryDirectory() as directory:
+            sheet_file = Path(directory) / "x.kicad_sch"
+            sheet_file.write_text("before", encoding="utf-8")
+            seen = []
+
+            def route(_root, schematic_file, _intent):
+                seen.append(list(workflow._planned_keep_clear))
+                if len(seen) == 1:
+                    schematic_file.write_text("planned wires drawn", encoding="utf-8")
+                    raise RuntimeError("TOOL_EXECUTION_FAILED: No unobstructed power terminal exit from B1.4 at "
+                                       "(67.31, 25.40) for net GND")
+                return ("ok", schematic_file.read_text(encoding="utf-8"))
+
+            workflow = SimpleNamespace(_planned_wires={"A": {}}, _route_semantic_nets=route)
+            with mock.patch.dict(os.environ, {planned_wires.ROUTE_FROM_PLAN_ENV: "1"}):
+                result = direct_build._route(workflow, Path(directory), sheet_file, None)
+        self.assertEqual(result, ("ok", "before"))
+        self.assertEqual(seen, [[], [{"point": [67.31, 25.4], "label": "B1.4"}]])
 
 
 if __name__ == "__main__":
