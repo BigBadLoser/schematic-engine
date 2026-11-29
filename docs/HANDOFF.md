@@ -17,9 +17,10 @@ The engine is the drawing half of BigBadLoser/kicad-ai-engineering-companion, a 
   interfaces (a rail, a bus, a signal; kind and participants) and relationships. Blocks will exist; whether each
   block's inputs and outputs are stated as cleanly as the hand-written ones in `scripts/ci/sandbox/sbx/corpus.py` is
   not settled: the companion has no code yet that builds this engine's intent (its main branch is read-only).
-- **Typical requests are edits, not whole sheets:** "add a USB-C programming interface for this ESP32", "replace the
-  LDO with a buck regulator". A new block is drawn next to work that already exists, and hierarchy carries the
-  architecture (POWER, MCU, DISPLAY as sheets). The engine today only draws one whole sheet from nothing.
+- **Whole new sheets come first (owner, 2026-11-29):** a design and its requirements are discussed, then a new sheet is
+  made; changes and additions to an existing sheet come later as a project progresses. So drawing a whole sheet from
+  nothing is the right first target; drawing a block into existing work, and hierarchy (POWER, MCU, DISPLAY as
+  sheets), are later items.
 - **Microcontroller sheets with named nets are central**, not a later extra; the corpus is mostly power and analogue.
 - **It runs on the user's Windows machine** while they wait; results must not depend on the platform (Windows and
   Linux have already differed on two sheets), and minutes per sheet is slow for a conversation.
