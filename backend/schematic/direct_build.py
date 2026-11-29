@@ -176,8 +176,13 @@ def _checks(workflow: Any, root: Path, schematic_file: Path, intent: SchematicIn
 
 def build_direct(
     workflow: Any, root: Path, schematic_file: Path, intent: SchematicIntent, placement: Mapping[str, Placement],
+    planned_wires: Mapping[str, Mapping[str, Any]] | None = None,
 ) -> dict[str, Any]:
     """Build ``intent`` at ``placement`` once. Returns ``{"result": SchematicWorkflowResult, "record": dict}``.
+
+    ``planned_wires`` (``planned_wires.nets_for_drawing``: the solver's wires per net, in its frame) are drawn before the
+    terminals, and the router draws only the nets they leave (``DirectWorkflow._route_semantic_nets``). None, or the
+    switch ``KICAD_AI_ROUTE_FROM_PLAN`` off, is today's path.
 
     Raises on the first stage that fails; the file transaction puts the input sheet back.
     """
@@ -187,6 +192,7 @@ def build_direct(
     if not workflow.available():
         raise RuntimeError("MCP Pro schematic workflow is unavailable")
     timing.reset()
+    workflow._planned_wires = dict(planned_wires) if planned_wires else None
     state: dict[str, Any] = {}
     # A multi-unit part is placed unit by unit (spec 4c): the placement names its units (``U5:1``, ``U5:2``); a single-unit
     # circuit has none, and nothing below differs from a build of plain references.

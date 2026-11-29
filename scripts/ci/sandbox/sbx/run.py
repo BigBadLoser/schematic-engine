@@ -139,9 +139,13 @@ def recorded_placement(from_run: Path, fixture: str, pick: str, *, with_poses: b
 SHEET_MARGIN_MM = 12.7
 
 
-def ladder_placement(circuit: dict, fixture: str, margin: float = SHEET_MARGIN_MM) -> tuple[dict, dict, str, str]:
+def ladder_placement(circuit: dict, fixture: str, margin: float = SHEET_MARGIN_MM,
+                     planned: dict | None = None) -> tuple[dict, dict, str, str]:
     """The ladder placer's placement of a recorded circuit: ({reference: pose}, {reference: layout entry}, roles text, and
     the note on where the positions came from: the heuristic placer, a placement file, or the solver with its clocks).
+
+    ``planned``, when given, is filled with the solver's wires for the placement file (``planned_wires.placement_wires``:
+    the ``"wires"`` and ``"wire_tips"`` keys, in the solver's frame); it stays empty for a source that draws none.
 
     Parts the ladder does not place keep the engine's pose. The set is then shifted as a whole so its smallest x and y
     are ``margin``: the ladder's frame has its chain row at y=0 and rows above at negative y.
@@ -151,7 +155,11 @@ def ladder_placement(circuit: dict, fixture: str, margin: float = SHEET_MARGIN_M
     engine = [s for s in ladder.engine_pose(circuit) if not s.reference.startswith("#")]
     intent = build_fixture(fixture)
     roles = ladder.roles_for(engine, intent)
-    moved, note, _wires = ladder.layout_step(engine, circuit["refine"]["args"][1], intent, roles, fixture)
+    nets = circuit["refine"]["args"][1]
+    moved, note, wires = ladder.layout_step(engine, nets, intent, roles, fixture)
+    if planned is not None:
+        from backend.schematic.planned_wires import placement_wires
+        planned.update(placement_wires(moved, nets, wires))
     poses = poses_from_symbols(moved, margin)
     layout = {r: {"position": p["position"], "orientation": [p["rotation"], p["mirror"]]} for r, p in sorted(poses.items())}
     return poses, layout, ladder.roles_summary(roles), note
@@ -167,18 +175,23 @@ def is_corpus(fixture: str) -> bool:
 _GEOMETRY_LOCK = threading.Lock()
 
 
-def corpus_placement(fixture: str, libraries: Path, margin: float = SHEET_MARGIN_MM) -> tuple[dict, dict, str, str]:
+def corpus_placement(fixture: str, libraries: Path, margin: float = SHEET_MARGIN_MM,
+                     planned: dict | None = None) -> tuple[dict, dict, str, str]:
     """The ladder placer's placement of a corpus circuit, with symbol geometry read from the human sheet's own libraries.
 
     ``libraries`` is where the sheet's project is prepared (``corpus.prepare_project``: a ``sym-lib-table``, the embedded
     symbols written as libraries); the build is given the same folder (``SBX_DIRECT_LIBS``). Parts the ladder leaves where
-    they are stand in a row below its frame. Returns what ``ladder_placement`` does."""
+    they are stand in a row below its frame. Returns what ``ladder_placement`` does, and fills ``planned`` as it does (the
+    tips at the solver's positions, before the leftover parts are moved)."""
     from . import corpus, ladder
     entry = corpus.CIRCUITS[fixture.removeprefix("corpus_")]
     built = corpus.build(entry)
     with _GEOMETRY_LOCK:
         symbols, nets, _reach, _half = ladder.corpus_inputs(entry, built, libraries)
     result = ladder.ladder_pose(symbols, nets, built.intent, fixture)
+    if planned is not None:
+        from backend.schematic.planned_wires import placement_wires
+        planned.update(placement_wires(result.symbols, nets, result.wires))
     moved = ladder.others_column(result.symbols, result.roles, nets=nets)
     poses = poses_from_symbols(moved, margin)
     layout = {r: {"position": p["position"], "orientation": [p["rotation"], p["mirror"]]} for r, p in sorted(poses.items())}
@@ -195,6 +208,15 @@ def poses_from_symbols(symbols: list, margin: float = SHEET_MARGIN_MM) -> dict:
                       "rotation": s.orientation.rotation, "mirror": s.orientation.mirror}
         for s in symbols
     }
+
+
+def with_plan(poses: dict, planned: dict) -> dict:
+    """The placement file: the poses and, with ``KICAD_AI_ROUTE_FROM_PLAN=1``, the solver's wires (``"wires"``,
+    ``"wire_tips"``). With the switch off the file is the poses alone, as before."""
+    from backend.schematic.planned_wires import enabled
+    if not planned or not enabled():
+        return poses
+    return {**poses, **planned}
 
 
 def run_fixture(
@@ -319,7 +341,8 @@ def run_experiment(
                 # The placement (grammar, and the solver when switched on) runs here, before the timed build, so its
                 # seconds are recorded beside the build's in the manifest for a like-for-like comparison.
                 started = time.perf_counter()
-                poses, layout, roles_text, note = corpus_placement(fixture, libraries)
+                planned: dict = {}
+                poses, layout, roles_text, note = corpus_placement(fixture, libraries, planned=planned)
                 placement_seconds = round(time.perf_counter() - started, 1)
             except Exception as error:   # the ladder (or a library that cannot be read) failing is a result for that fixture
                 (artifact / "failure.json").write_text(json.dumps({"error": f"ladder placement: {error}"}, indent=2), encoding="utf-8")
@@ -327,7 +350,7 @@ def run_experiment(
                         "log": str(run_dir / "logs" / f"{fixture}.log"), "failure": f"ladder placement: {error}"[:300]}
             (artifact / "ladder-roles.json").write_text(json.dumps({"roles": roles_text.splitlines()}, indent=2), encoding="utf-8")
             (artifact / "ladder-layout.json").write_text(json.dumps(layout, indent=2, sort_keys=True), encoding="utf-8")
-            (artifact / "placement.json").write_text(json.dumps(poses, indent=2, sort_keys=True), encoding="utf-8")
+            (artifact / "placement.json").write_text(json.dumps(with_plan(poses, planned), indent=2, sort_keys=True), encoding="utf-8")
             sources[fixture] = {"placement": "ladder", "source": "corpus", "libraries": str(libraries),
                                 "placement_seconds": placement_seconds, "placement_note": note}
             fixture_env = dict(fixture_env, SBX_DIRECT_LIBS=str(libraries))
@@ -337,11 +360,12 @@ def run_experiment(
             # in ladder mode the poses are replaced below (ladder_placement), so only the circuit is looked up here
             poses, origin = recorded_placement(from_run, fixture, picks.get(fixture, "shipped"), with_poses=placement != "ladder")
             origin["placement"] = placement
+            planned = {}
             if placement == "ladder":
                 circuit = ladder_mod.find_circuit(from_run, fixture, pick=picks.get(fixture, "shipped"))[0]
                 try:
                     started = time.perf_counter()
-                    poses, layout, roles_text, note = ladder_placement(circuit, fixture)
+                    poses, layout, roles_text, note = ladder_placement(circuit, fixture, planned=planned)
                     origin["placement_seconds"] = round(time.perf_counter() - started, 1)
                     origin["placement_note"] = note
                 except Exception as error:   # the ladder failing on a circuit is a result for that fixture
@@ -351,7 +375,7 @@ def run_experiment(
                 (artifact / "ladder-roles.json").write_text(json.dumps({"roles": roles_text.splitlines()}, indent=2), encoding="utf-8")
                 (artifact / "ladder-layout.json").write_text(json.dumps(layout, indent=2, sort_keys=True), encoding="utf-8")
             sources[fixture] = origin
-            (artifact / "placement.json").write_text(json.dumps(poses, indent=2, sort_keys=True), encoding="utf-8")
+            (artifact / "placement.json").write_text(json.dumps(with_plan(poses, planned), indent=2, sort_keys=True), encoding="utf-8")
             command = [str(env.venv_python()), "scripts/schematic_direct_smoke.py", str(artifact), str(artifact / "placement.json")]
         result = run_fixture(src, fixture_env, fixture, artifact, run_dir / "logs" / f"{fixture}.log", timeout, command)
         result.update(read_engine_summary(artifact))

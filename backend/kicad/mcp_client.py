@@ -44,6 +44,7 @@ GUARDED_WRITE_TOOLS = {
     "sch_place_node_cluster",
     "sch_place_relation_band",
     "sch_route_relation_connection",
+    "sch_draw_planned_wires",
     "sch_set_layout_clearances",
     "sch_add_pin_net_labels",
     "sch_add_wire_labels",
