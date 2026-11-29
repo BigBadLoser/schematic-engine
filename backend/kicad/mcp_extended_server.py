@@ -3382,11 +3382,13 @@ def build_extended_server(profile: str = "schematic_authoring"):
         protect_wires: bool = False,
         obstacle_boxes: bool = False,
         ignore_references: list[str] | None = None,
+        label_stub_nets: list[str] | None = None,
     ) -> str:
         """Route one or more local relation edges in one libavoid transaction.
 
         ``ignore_references`` names symbols that are not obstacles (power flags
-        that will be moved onto a wire after routing).
+        that will be moved onto a wire after routing). ``label_stub_nets`` (hub blocks) are nets whose label stub was
+        drawn on one of their pins before routing: a wire touching a pin of such a net is that net's, not foreign to it.
 
         ``protect_wires`` turns on the net-aware ownership checks: a route may
         not touch or overlap an existing conductor or another net's pin, and
@@ -3997,12 +3999,12 @@ def build_extended_server(profile: str = "schematic_authoring"):
                 ref, pin = candidate.get(f"ref{side}"), candidate.get(f"pin{side}")
                 if ref and pin:
                     owned.add(f"{ref}.{pin}:terminal")
-        # With the hub blocks' label columns (KICAD_AI_HUB_BLOCKS=1) a net wired inside a block already has its label's
-        # stub on one of its pins: a wire drawn before that touches a pin of the net (or such a wire) is that net's, not
-        # foreign to it. Off, every earlier wire stays foreign, as before.
+        # With the hub blocks' label columns a net wired inside a block already has its label's stub on one of its pins
+        # (``label_stub_nets``): a wire drawn before that touches a pin of the net (or such a wire) is that net's, not
+        # foreign to it. For every other net every earlier wire stays foreign, as before.
         owned_conductors: dict[str, set[Any]] = {}
-        from backend.schematic import label_columns as _label_columns
-        if _label_columns.enabled():
+        stub_nets = set(label_stub_nets or ())
+        if stub_nets:
             tip_of = {
                 part.id: (float(part.bounds.left), float(part.bounds.top))
                 for part in presentation_scene.items if part.kind == GeometryKind.PIN_ENDPOINT
@@ -4013,6 +4015,8 @@ def build_extended_server(profile: str = "schematic_authoring"):
                 return any(abs(point[0] - x) < 1e-6 and abs(point[1] - y) < 1e-6 for x, y in ((ax, ay), (bx, by)))
 
             for net_name, tokens in net_owned_pins.items():
+                if net_name not in stub_nets:
+                    continue
                 points = [tip_of[t] for t in tokens if t in tip_of]
                 mine: set[Any] = set()
                 grew = True

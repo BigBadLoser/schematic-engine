@@ -193,3 +193,13 @@ class RoutingSwitchTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class GateSheetTests(unittest.TestCase):
+    def test_a_lone_label_on_a_sheet_without_hub_keeps_todays_label(self):
+        """A one-pin label net that is not cut (a sheet's own label), on a sheet whose server reports no hub, is labelled as
+        before even with the switch on (the gate sheets have such nets)."""
+        intent = SchematicIntent(symbols=(SymbolIntent("J5", "L", "J", "j"),),
+                                 nets=(NetIntent("OE", (PinEndpoint("J5", "1"),), routing="label", scope="global"),))
+        calls = route(intent, "1")
+        self.assertEqual([name for name, _ in calls if "label" in name], ["sch_add_pin_net_labels"])

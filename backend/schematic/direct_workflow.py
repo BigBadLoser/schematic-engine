@@ -583,6 +583,22 @@ class DirectWorkflow:
         }
         return sources, summary
 
+    def _sheet_has_hub(self, root: Path, schematic_file: Path, intent: SchematicIntent, labelled: Any) -> bool:
+        """Does the sheet have a hub (``hub_groups``), from the pin counts the server reports? Asked only when a label net
+        is not a cut net; False when the server cannot say."""
+        from .hub_groups import hub_groups
+
+        if all(net.expose_label for net in intent.all_nets if labelled(net)):
+            return False
+        references = [s.reference for s in intent.symbols if not s.authoring_auxiliary and not s.reference.startswith("#")]
+        try:
+            reply = self._read(root, schematic_file, "sch_symbol_geometry", {"references": references})
+            payload = json.loads(reply["result"]) if isinstance(reply.get("result"), str) else reply
+            counts = {ref: len(item["orientations"][0]["pins"]) for ref, item in payload["symbols"].items()}
+        except Exception:      # no pin counts, no hub: today's labels
+            return False
+        return hub_groups(intent, counts).is_hub_block
+
     def _add_label_columns(
         self, root: Path, schematic_file: Path, intent: SchematicIntent, labelled: Any, routes: list[dict[str, Any]],
     ) -> dict[str, Any]:
@@ -594,10 +610,14 @@ class DirectWorkflow:
         finds no place gets a label of its own. Returns the summary for ``routing-policy.json``."""
         auxiliary = {s.reference for s in intent.symbols if s.authoring_auxiliary}
         one = label_columns.one_label_nets(intent, auxiliary)
+        # Which label nets: all of them on a sheet with a hub (``hub_groups``), else only the nets cut at the block's edge
+        # (``expose_label``). A sheet with neither keeps today's labels, net by net.
+        hub = self._sheet_has_hub(root, schematic_file, intent, labelled)
+        chosen = {net.name for net in intent.all_nets if labelled(net) and (hub or net.expose_label)}
         entries: list[dict[str, Any]] = []
         flags: list[dict[str, Any]] = []
         for net in intent.all_nets:
-            if not labelled(net):
+            if net.name not in chosen:
                 continue
             pins = [e.token for e in net.endpoints if e.reference not in auxiliary]
             hosts = [e.reference for e in net.endpoints if e.reference in auxiliary]
@@ -610,7 +630,8 @@ class DirectWorkflow:
             flags.extend({"reference": flag, "hosts": pins, "net": net.name, "scope": net.effective_scope,
                           "pin": next(e.token for e in net.endpoints if e.reference == flag)} for flag in hosts)
         riding = sorted({*self._power_flags_that_ride(intent), *(f["reference"] for f in flags)})
-        summary: dict[str, Any] = {"switch": label_columns.HUB_BLOCKS_ENV, "one_label_nets": sorted(one)}
+        summary: dict[str, Any] = {"switch": label_columns.HUB_BLOCKS_ENV, "hub": hub, "column_nets": sorted(chosen),
+                                   "one_label_nets": sorted(one)}
         if not entries and not flags:
             return summary
         result = self._write(
@@ -806,6 +827,7 @@ class DirectWorkflow:
         hub_blocks = label_columns.enabled()
         columns_summary: dict[str, Any] | None = None
         one_label: set[str] = set()
+        column_nets: set[str] = set()
 
         # With KICAD_AI_ROUTE_FROM_PLAN=1 the solver's own wires go on the sheet first, before the labels and the
         # terminals (which then keep clear of them); the router below draws only the nets they leave. Off, nothing
@@ -826,10 +848,11 @@ class DirectWorkflow:
         if hub_blocks:
             columns_summary = self._add_label_columns(root, schematic_file, intent, labelled, routes)
             one_label = set(columns_summary.get("one_label_nets") or ())
+            column_nets = set(columns_summary.get("column_nets") or ())
 
         for net in nets_in_order:
             endpoints = list(net.endpoints)
-            if not (hub_blocks and labelled(net)):       # with the label columns a flag on a label net rides its stub
+            if not (hub_blocks and net.name in column_nets):      # with the label columns a flag on a label net rides its stub
                 self._bring_flags_within_reach(root, schematic_file, intent, net)
             if net.kind in {"power", "ground"}:
                 auxiliary = [
@@ -958,7 +981,7 @@ class DirectWorkflow:
                 reason = "auto_local_partition"
 
             source = plan_sources.get(net.name) if plan_sources is not None and selected == "wire" else None
-            if selected == "label" and hub_blocks:
+            if selected == "label" and hub_blocks and net.name in column_nets:
                 if net.name in one_label:     # a cut net with several pins inside: wired inside, its one label is drawn
                     reason = "cut_net_wired_inside_one_label"
                     wire_net(net, [e for e in endpoints if not _is_authoring_auxiliary(intent, e.reference)])
@@ -1016,6 +1039,7 @@ class DirectWorkflow:
                         self, "_route_obstacle_boxes", False
                     ),
                     **terminal_options,
+                    **({"label_stub_nets": sorted(one_label)} if one_label else {}),
                 },
             )
             self._assert_authoring_result(
