@@ -113,6 +113,12 @@ class NetIntent:
     critical: bool = False
     # Which side of ground a supply rail sits on. The data, never the name: a rail called "-5V" says so in its polarity.
     polarity: Literal["positive", "negative"] | None = None
+    # A net cut at the edge of the block or sheet this intent draws: ``expose_label`` says the net leaves it (drawn with a
+    # label), and ``outside_pin_types`` are the electrical types ("input", "output", "bidirectional", "passive", ...) of
+    # its pins beyond the edge, from which a label's direction is found. With ``KICAD_AI_HUB_BLOCKS=1`` a cut label net
+    # with several pins inside is wired inside and carries one label, and the block's ERC does not ask for a driver on
+    # it (``label_columns``). Off, ``expose_label`` and ``outside_pin_types`` are not read.
+    outside_pin_types: tuple[str, ...] = ()
 
     @property
     def hangs(self) -> bool:

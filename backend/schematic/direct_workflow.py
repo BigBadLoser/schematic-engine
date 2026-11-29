@@ -26,7 +26,7 @@ from backend.kicad.mcp_client import McpHttpClient
 from backend.kicad.netlist import KiCadCliNetlistExporter
 from backend.kicad.service import KiCadService
 
-from . import planned_wires, timing
+from . import label_columns, planned_wires, timing
 from .designators import split_unit, unit_reference
 from .field_placement import plan_fields
 from .intent import NetIntent, PinEndpoint, SchematicIntent
@@ -90,7 +90,7 @@ TIMED_METHODS: dict[str, str] = {
 TIMED_TOOLS: dict[str, str] = {
     "sch_add_pin_power_terminals": "power_flags", "sch_attach_power_flags": "power_flags",
     "sch_normalize_power_orientation": "power_flags",
-    "sch_add_pin_labels": "labels", "sch_add_pin_net_labels": "labels", "sch_resolve_label_overlaps": "labels",
+    "sch_add_pin_labels": "labels", "sch_add_pin_net_labels": "labels", "sch_add_label_columns": "labels", "sch_resolve_label_overlaps": "labels",
     "sch_add_missing_junctions": "junctions",
     "sch_draw_planned_wires": "planned_wires",
     "sch_visual_qa": "checks", "schematic_connectivity_gate": "checks", "run_erc": "checks",
@@ -583,6 +583,91 @@ class DirectWorkflow:
         }
         return sources, summary
 
+    def _sheet_has_hub(self, root: Path, schematic_file: Path, intent: SchematicIntent, labelled: Any) -> bool:
+        """Does the sheet have a hub (``hub_groups``), from the pin counts the server reports? Asked only when a label net
+        is not a cut net; False when the server cannot say."""
+        from .hub_groups import hub_groups
+
+        if all(net.expose_label for net in intent.all_nets if labelled(net)):
+            return False
+        references = [s.reference for s in intent.symbols if not s.authoring_auxiliary and not s.reference.startswith("#")]
+        try:
+            reply = self._read(root, schematic_file, "sch_symbol_geometry", {"references": references})
+            payload = json.loads(reply["result"]) if isinstance(reply.get("result"), str) else reply
+            counts = {ref: len(item["orientations"][0]["pins"]) for ref, item in payload["symbols"].items()}
+        except Exception:      # no pin counts, no hub: today's labels
+            return False
+        return hub_groups(intent, counts).is_hub_block
+
+    def _add_label_columns(
+        self, root: Path, schematic_file: Path, intent: SchematicIntent, labelled: Any, routes: list[dict[str, Any]],
+    ) -> dict[str, Any]:
+        """With ``KICAD_AI_HUB_BLOCKS=1``: every label net of the sheet in one ``sch_add_label_columns`` call (a column of
+        straight stubs per pin side, never failing; ``label_columns``), before anything else is drawn.
+
+        A cut net with several pins inside gets one label (``label_columns.one_label_nets``; the router wires it inside).
+        A power flag on a label net is not labelled: it rides on its net's stub (``sch_attach_power_flags``), and one that
+        finds no place gets a label of its own. Returns the summary for ``routing-policy.json``."""
+        auxiliary = {s.reference for s in intent.symbols if s.authoring_auxiliary}
+        one = label_columns.one_label_nets(intent, auxiliary)
+        # Which label nets: all of them on a sheet with a hub (``hub_groups``), else only the nets cut at the block's edge
+        # (``expose_label``). A sheet with neither keeps today's labels, net by net.
+        hub = self._sheet_has_hub(root, schematic_file, intent, labelled)
+        chosen = {net.name for net in intent.all_nets if labelled(net) and (hub or net.expose_label)}
+        entries: list[dict[str, Any]] = []
+        flags: list[dict[str, Any]] = []
+        for net in intent.all_nets:
+            if net.name not in chosen:
+                continue
+            pins = [e.token for e in net.endpoints if e.reference not in auxiliary]
+            hosts = [e.reference for e in net.endpoints if e.reference in auxiliary]
+            if pins:
+                entries.append({
+                    "net": net.name, "scope": net.effective_scope, "pins": pins, "one_label": net.name in one,
+                    "outside_pin_types": list(net.outside_pin_types),
+                    "drivers": [d.token for d in net.drivers if d.reference not in auxiliary],
+                })
+            flags.extend({"reference": flag, "hosts": pins, "net": net.name, "scope": net.effective_scope,
+                          "pin": next(e.token for e in net.endpoints if e.reference == flag)} for flag in hosts)
+        riding = sorted({*self._power_flags_that_ride(intent), *(f["reference"] for f in flags)})
+        summary: dict[str, Any] = {"switch": label_columns.HUB_BLOCKS_ENV, "hub": hub, "column_nets": sorted(chosen),
+                                   "one_label_nets": sorted(one)}
+        if not entries and not flags:
+            return summary
+        result = self._write(
+            root, schematic_file, "sch_add_label_columns",
+            {"nets": entries, "clearance_mm": 3.81, **({"ignore_references": riding} if riding else {})},
+        )
+        self._assert_authoring_result("Label columns", result)
+        routes.append(result)
+        collisions = list(result.get("label_collisions") or ())
+        strategies = dict(result.get("strategies") or {})
+        riding_flags = [f for f in flags if f["hosts"]]
+        stranded = [f for f in flags if not f["hosts"]]
+        if riding_flags:
+            try:
+                attached = self._write(root, schematic_file, "sch_attach_power_flags",
+                                       {"flags": [{"reference": f["reference"], "hosts": f["hosts"]} for f in riding_flags]})
+            except Exception as error:      # a flag that cannot ride gets a label of its own
+                attached = {"attached": [], "unplaced": [f["reference"] for f in riding_flags], "error": str(error)[:300]}
+            routes.append(attached)
+            unplaced = set(attached.get("unplaced", ()))
+            stranded += [f for f in riding_flags if f["reference"] in unplaced]
+            summary["flags_on_stubs"] = sorted(f["reference"] for f in riding_flags if f["reference"] not in unplaced)
+        if stranded:
+            more = self._write(
+                root, schematic_file, "sch_add_label_columns",
+                {"nets": [{"net": f["net"], "scope": f["scope"], "pins": [f["pin"]]} for f in stranded], "clearance_mm": 3.81},
+            )
+            self._assert_authoring_result("Label columns (power flags)", more)
+            routes.append(more)
+            collisions += list(more.get("label_collisions") or ())
+            for key, count in (more.get("strategies") or {}).items():
+                strategies[key] = strategies.get(key, 0) + int(count)
+            summary["flags_labelled"] = sorted(f["reference"] for f in stranded)
+        summary.update(strategies=strategies, label_collisions=collisions)
+        return summary
+
     def _route_semantic_nets(
         self,
         root: Path,
@@ -737,6 +822,12 @@ class DirectWorkflow:
 
         riding_flags = self._power_flags_that_ride(intent)
         terminal_options = {"ignore_references": riding_flags} if riding_flags else {}
+        # With KICAD_AI_HUB_BLOCKS=1 the label nets are drawn a column at a time, all at once, before anything else (see
+        # ``_add_label_columns``); off, each goes through ``label_net`` below as before.
+        hub_blocks = label_columns.enabled()
+        columns_summary: dict[str, Any] | None = None
+        one_label: set[str] = set()
+        column_nets: set[str] = set()
 
         # With KICAD_AI_ROUTE_FROM_PLAN=1 the solver's own wires go on the sheet first, before the labels and the
         # terminals (which then keep clear of them); the router below draws only the nets they leave. Off, nothing
@@ -754,10 +845,15 @@ class DirectWorkflow:
         nets_in_order = sorted(
             intent.all_nets, key=lambda net: 0 if labelled(net) else 1 if net.kind in {"power", "ground"} else 2,
         )
+        if hub_blocks:
+            columns_summary = self._add_label_columns(root, schematic_file, intent, labelled, routes)
+            one_label = set(columns_summary.get("one_label_nets") or ())
+            column_nets = set(columns_summary.get("column_nets") or ())
 
         for net in nets_in_order:
             endpoints = list(net.endpoints)
-            self._bring_flags_within_reach(root, schematic_file, intent, net)
+            if not (hub_blocks and net.name in column_nets):      # with the label columns a flag on a label net rides its stub
+                self._bring_flags_within_reach(root, schematic_file, intent, net)
             if net.kind in {"power", "ground"}:
                 auxiliary = [
                     endpoint
@@ -885,7 +981,11 @@ class DirectWorkflow:
                 reason = "auto_local_partition"
 
             source = plan_sources.get(net.name) if plan_sources is not None and selected == "wire" else None
-            if selected == "label":
+            if selected == "label" and hub_blocks and net.name in column_nets:
+                if net.name in one_label:     # a cut net with several pins inside: wired inside, its one label is drawn
+                    reason = "cut_net_wired_inside_one_label"
+                    wire_net(net, [e for e in endpoints if not _is_authoring_auxiliary(intent, e.reference)])
+            elif selected == "label":
                 label_net(net, endpoints)
             elif source != "solver_plan":
                 wire_net(net, endpoints)
@@ -939,6 +1039,7 @@ class DirectWorkflow:
                         self, "_route_obstacle_boxes", False
                     ),
                     **terminal_options,
+                    **({"label_stub_nets": sorted(one_label)} if one_label else {}),
                 },
             )
             self._assert_authoring_result(
@@ -972,6 +1073,7 @@ class DirectWorkflow:
                     "decisions": decisions,
                     "text_normalization": text_normalization,
                     **({"planned_wires": planned_summary} if planned_summary is not None else {}),
+                    **({"label_columns": columns_summary} if columns_summary is not None else {}),
                 },
                 indent=2,
                 sort_keys=True,

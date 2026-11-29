@@ -183,6 +183,24 @@ class CutTests(unittest.TestCase):
         self.assertEqual(crossing, {"SIG"})
         self.assertEqual([n.nodes for n in inside.nets if n.name == "/SIG"], [(("R1", "1", "passive"),)])
 
+    def test_the_pin_types_beyond_the_edge_are_kept_for_the_label(self):
+        part = lambda r: demos.Part(r, "Device", "R", "1k", ("1", "2"))  # noqa: E731
+        netlist = demos.Netlist({r: part(r) for r in ("U1", "U2", "U3")}, (
+            demos.Net("/TX", (("U1", "1", "bidirectional"), ("U2", "1", "input"), ("U3", "1", "input"))),
+            demos.Net("/IN", (("U1", "2", "input"), ("U2", "2", "input"))),
+        ))
+        self.assertEqual(corpus.outside_pin_types(netlist, {"U1"}), {"TX": ("input", "input"), "IN": ("input",)})
+        self.assertEqual(corpus.outside_pin_types(netlist, {"U1", "U2", "U3"}), {})
+
+    def test_a_cut_net_is_written_exposed_with_its_outside_types(self):
+        net = demos.CircuitNet("TX", (("U1", "1"),), label_scope="local", outside_pin_types=("input",))
+        plain = demos.CircuitNet("RX", (("U1", "2"),), label_scope="local")
+        from types import SimpleNamespace
+        text = demos.render_function(SimpleNamespace(key="k", parts=(), flags=(), nets=(net, plain), no_connects=(), blocks=()))
+        self.assertIn("NetIntent('TX', (_p('U1', '1'),), routing=\"label\", scope='local',\n"
+                      "                      expose_label=True, outside_pin_types=('input',)),", text)
+        self.assertIn("NetIntent('RX', (_p('U1', '2'),), routing=\"label\", scope='local'),", text)
+
     def test_kicad6_references_come_from_the_instance_table(self):
         text = ('(kicad_sch\n  (symbol (lib_id "Device:C") (at 1 2 0) (unit 1)\n    (uuid aa-1)\n'
                 '    (property "Reference" "C?" (id 0) (at 0 0 0))\n  )\n'

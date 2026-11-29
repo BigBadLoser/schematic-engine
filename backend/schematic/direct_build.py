@@ -22,7 +22,7 @@ from typing import Any, Mapping
 from backend.kicad.netlist import parse_kicad_xml
 from backend.kicad.transaction import SchematicFileTransaction
 
-from . import planned_wires, timing
+from . import label_columns, planned_wires, timing
 from .connectivity import verify_intent_netlist
 from .designators import split_unit, unit_reference
 from .intent import SchematicIntent, SymbolIntent, expand_units
@@ -153,6 +153,11 @@ def _checks(workflow: Any, root: Path, schematic_file: Path, intent: SchematicIn
         if "schematic_connectivity_gate" in tools else None
     )
     erc = workflow._read(root, schematic_file, "run_erc", {}) if "run_erc" in tools else None
+    erc_exempted: list[dict[str, Any]] = []
+    if label_columns.enabled():
+        # a block built alone cannot show the driver of an input cut at its edge (hub blocks: the assembled sheet's ERC
+        # is the gate); only "input not driven" on cut nets is set aside, and listed
+        erc, erc_exempted = label_columns.exempt_cut_inputs(erc, intent)
     workflow._assert_acceptance_gate("Schematic visual QA", visual_qa)
     workflow._assert_acceptance_gate("Schematic connectivity gate", connectivity)
     workflow._assert_erc_has_no_errors(erc)
@@ -172,6 +177,7 @@ def _checks(workflow: Any, root: Path, schematic_file: Path, intent: SchematicIn
         "fields": fields, "readability": readability, "visual_qa": visual_qa, "cosmetic_score": cosmetic,
         "cosmetic_fixes": cosmetic_fixes, "connectivity_gate": connectivity, "erc": erc,
         "netlist_verification": verification, "netlist_xml": netlist_xml,
+        **({"erc_exempted": erc_exempted} if erc_exempted else {}),
     }
 
 
@@ -299,6 +305,7 @@ def build_direct(
             }
             for reference, p in sorted(placement.items())
         },
+        **({"erc_exempted_cut_inputs": checks["erc_exempted"]} if checks.get("erc_exempted") else {}),
         "placement_ignored": placed["ignored_references"],
         "power_flags_moved": placed["followers"],
         "checks": {
