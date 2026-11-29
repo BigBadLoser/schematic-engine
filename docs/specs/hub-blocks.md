@@ -181,3 +181,12 @@ Steps 1–4 work on today's router path. Only step 5 waits for router-follows-pl
    labels right on the tip)? *Recommend 2.54 mm, with label scope from the intent.*
 6. Should like groups on a pin pair be aligned as a tie preference rather than a hard rule? *Recommend tie preference.*
 7. Should decoupling stay an island below the hub until the backbone/decoupling-row work? *Recommend yes.*
+
+## Owner's decisions (2026-11-29)
+
+Yes to all seven: transceivers, memories and connectors may be hubs by the same rule; a label with no room falls back
+(last, the label on the pin tip, counted as a collision) and never fails the build; a crossing net with several pins
+inside the block is wired inside with one label; label direction comes from the pin types on the net, and a block built
+alone is exempt from "input not driven" on cut nets (ERC of the assembled sheet is the gate); one straight 2.54 mm stub
+per column; like groups are aligned as a preference; decoupling stays its own small block below the hub until the
+decoupling-row work.
