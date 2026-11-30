@@ -305,6 +305,19 @@ def _placements(widened: list[Any], nets: list[Any], intent: Any, roles: Any,
                                                    lambda: solved_with(None, True)[0])
             if chosen is not result:
                 result, cached = chosen, None
+        polished = ""
+        if os.environ.get("KICAD_AI_WIRE_POLISH", "").strip() == "1":
+            # The winning placement's wires solved again with every part held and a wire-shape freedom on, kept only when
+            # strictly cheaper (backend/schematic/ladder_wires.py). Applied after the cache read, so a cached placement is
+            # polished too; the polished wires are not stored (a re-solve is a second or less).
+            from backend.schematic import ladder_wires
+            record: dict = {}
+            seed = (getattr(result.placements, "stats", None) or {}).get("seed")
+            better = ladder_wires.polish(plan, widened, nets, result.placements, seed=seed,
+                                         power_pull="power pull" in str(result.status), record=record)
+            polished = ladder_wires.note(record)
+            if better is not result.placements:
+                result = SimpleNamespace(placements=better, status=result.status)
         # The solver's own clocks (model build, feasibility, optimisation; its deterministic time), so the note tells
         # the solve's cost even when the harness runs several placements at once in one process.
         timing = getattr(result.placements, "timing", None) or {}
@@ -313,7 +326,7 @@ def _placements(widened: list[Any], nets: list[Any], intent: Any, roles: Any,
         if deterministic is not None:
             clocks += f"; deterministic {deterministic}"
         return (result.placements, f"solver cpsat: {result.status}" + (f" ({clocks})" if clocks else "")
-                + (" [cached]" if cached is not None else ""),
+                + (" [cached]" if cached is not None else "") + polished,
                 getattr(result.placements, "wires", None) or None)
     layout = _ladder_functions()[1]
     try:
