@@ -587,6 +587,156 @@ class LadderSolveTests(unittest.TestCase):
             total += len(expected)
         self.assertGreater(total, 10)      # the comparison is not of empty lists
 
+    def nested_toy(self):
+        # P above Q above J; net a joins P to J's upper pin and b joins Q to J's lower pin, every pin facing left. Without
+        # a spacing rule the cheapest legal drawing runs b's drop a micrometre beside a's and beside J's upper tip.
+        j = PlacedSymbol("J", (0, 0), O, {O: OrientedGeometry(
+            {"1": PinGeometry((-5.08, 0), (-1, 0)), "2": PinGeometry((-5.08, 2.54), (-1, 0))}, (-5.08, -2.54, 3.81, 5.08))})
+        symbols = [symbol("P"), symbol("Q"), j]
+        nets = [Connection("a", (("P", "1"), ("J", "1"))), Connection("b", (("Q", "1"), ("J", "2")))]
+        p = plan(symbols, [row("r1", ["P"]), row("r2", ["Q"], above="r1"), row("r3", ["J"], above="r2")],
+                 pins={"P": "P.1", "Q": "Q.1", "J": "J.1"})
+        return p, symbols, nets
+
+    @staticmethod
+    def segments(wires):
+        return [(net, a, b) for net, routes in wires.items() for r in routes for a, b in zip(r.points, r.points[1:]) if a != b]
+
+    def test_parallel_wires_of_different_nets_keep_a_grid(self):
+        p, symbols, nets = self.nested_toy()
+        result = legalise(p, symbols, nets)
+        drawn = self.segments(result.wires)
+        self.assertTrue(any(net == "a" for net, *_ in drawn) and any(net == "b" for net, *_ in drawn))
+        for (na, a0, a1), (nb, b0, b1) in ((s, t) for s in drawn for t in drawn if s[0] < t[0]):
+            horizontal = a0[1] == a1[1]
+            if horizontal != (b0[1] == b1[1]):
+                continue
+            along, across = (0, 1) if horizontal else (1, 0)
+            low = max(min(a0[along], a1[along]), min(b0[along], b1[along]))
+            high = min(max(a0[along], a1[along]), max(b0[along], b1[along]))
+            if high - low > -1.27 + 1e-6:       # side by side, or end to end within a grid
+                self.assertGreaterEqual(abs(a0[across] - b0[across]), 1.27 - 1e-6, (na, a0, a1, nb, b0, b1))
+
+    def test_a_wire_keeps_a_grid_from_a_foreign_pin_tip_and_from_a_foreign_wire_end(self):
+        p, symbols, nets = self.nested_toy()
+        with patch("backend.schematic.ladder_solve._TIP_SPACING", True):        # off by default: see the constant
+            result = legalise(p, symbols, nets)
+        drawn = self.segments(result.wires)
+        owner = {(ref, number): net.net for net in nets for ref, number in net.pins}
+
+        def distance(point, a, b):
+            return max(max(min(a[i], b[i]) - point[i], point[i] - max(a[i], b[i]), 0) for i in (0, 1))
+
+        for s in symbols:
+            for number in s.geometry[O].pins:
+                point = tip(symbols, result, s.reference, number)
+                for net, a, b in drawn:
+                    if owner.get((s.reference, number)) != net:
+                        self.assertGreaterEqual(distance(point, a, b), 1.27 - 1e-6, (s.reference, number, net, a, b))
+        for net, a, b in drawn:
+            for other, c, d in drawn:
+                if net != other:
+                    for point in (a, b):
+                        self.assertGreaterEqual(distance(point, c, d), 1.27 - 1e-6, (net, point, other, c, d))
+
+    @staticmethod
+    def drawn_length(routes):
+        return sum(abs(a[0] - b[0]) + abs(a[1] - b[1]) for r in routes for a, b in zip(r.points, r.points[1:]))
+
+    def test_a_feedback_parts_wires_are_ls_that_turn_at_the_tips(self):
+        # F spans from A's output to B's input, over both. Each of its nets is drawn as an L: the return drops from F's own
+        # tip or lands on the host's, with no lead a gap long before the drop and no piece of trunk back to the pin.
+        symbols = [symbol("A"), symbol("B"), symbol("F")]
+        p = plan(symbols, [row("main", ["A", "B"])],
+                 spans=[Data(reference="F", from_wire="input", to_wire="output", orientation=O)],
+                 pins={"A": "A.2", "B": "B.1"})
+        nets = [Connection("input", (("A", "2"), ("F", "1"))), Connection("output", (("B", "1"), ("F", "2")))]
+        result = legalise(p, symbols, nets)
+        for net in nets:
+            (ax, ay), (bx, by) = (tip(symbols, result, ref, number) for ref, number in net.pins)
+            self.assertAlmostEqual(self.drawn_length(result.wires[net.net]), abs(ax - bx) + abs(ay - by), places=6, msg=net.net)
+            self.assertLessEqual(sum(r.bends for r in result.wires[net.net]), 1, net.net)
+            for route in result.wires[net.net]:         # a wire that turns at the tip has no lead of no length in it
+                self.assertTrue(all(a != b for a, b in zip(route.points, route.points[1:])) or len(route.points) == 2)
+
+    def test_a_feedback_return_lands_on_the_tip_of_a_host_whose_box_ends_there(self):
+        # The host's body ends at its pins' tips (a symbol whose box holds the pin leads, as an amplifier's does): the return
+        # runs down the body's edge to the tip, which a wire joined to the part there may, and not through the body.
+        def wide(ref):
+            s = symbol(ref)
+            s.geometry[O] = OrientedGeometry(s.geometry[O].pins, (-5.08, -5.08, 5.08, 5.08))
+            return s
+        symbols = [symbol("A"), wide("U"), symbol("F")]
+        p = plan(symbols, [row("main", ["A", "U"])],
+                 spans=[Data(reference="F", from_wire="input", to_wire="output", orientation=O)],
+                 pins={"A": "A.2", "U": "U.1"})
+        nets = [Connection("input", (("A", "2"), ("U", "1"), ("F", "1"))), Connection("output", (("U", "2"), ("F", "2")))]
+        result = legalise(p, symbols, nets)
+        (ux, uy), (fx, fy) = tip(symbols, result, "U", "2"), tip(symbols, result, "F", "2")
+        self.assertAlmostEqual(self.drawn_length(result.wires["output"]), abs(ux - fx) + abs(uy - fy), places=6)
+        left, right = result["U"].position[0] - 3.81, result["U"].position[0] + 3.81       # U's body between its tips
+        top = result["U"].position[1] - 5.08
+        for route in result.wires["output"]:
+            for (x0, y0), (x1, y1) in zip(route.points, route.points[1:]):
+                if x0 == x1 and max(y0, y1) > top:
+                    self.assertFalse(left < x0 < right, route.points)
+
+    def test_a_hung_part_stands_under_the_feeders_tip_and_the_trunk_runs_at_the_tips(self):
+        # Three parts on a row, each with a pin facing down on one net, and a part hung below from the first (emitters and
+        # their resistor). The trunk is the straight line through the three tips; the hung part stands straight under a tip, a
+        # tip's distance down. Before, its tip had to be on the trunk, which pushed the trunk a step under every tip.
+        def down(ref):
+            s = symbol(ref, extra={"3": PinGeometry((0, 6.35), (0, 1))})
+            s.geometry[O] = OrientedGeometry(s.geometry[O].pins, (-5.08, -7.62, 5.08, 7.62))     # the body ends at the tips
+            return s
+        symbols = [down("A"), down("B"), down("C"), symbol("H", True)]
+        p = plan(symbols, [row("main", ["A", "B", "C"])],
+                 hangs=[Data(reference="H", wire="tail", host="A.3", side="below", orientation=O, rank=0)],
+                 pins={"A": "A.2", "B": "B.1", "C": "C.1"})
+        nets = [Connection("ab", (("A", "2"), ("B", "1"))), Connection("bc", (("B", "2"), ("C", "1"))),
+                Connection("tail", (("A", "3"), ("B", "3"), ("C", "3"), ("H", "1")))]
+        result = legalise(p, symbols, nets)
+        a, b, c, h = (tip(symbols, result, ref, number) for ref, number in nets[2].pins)
+        self.assertEqual((a[1], b[1]), (b[1], c[1]))
+        self.assertIn(h[0], (a[0], b[0], c[0]))
+        self.assertAlmostEqual(h[1] - a[1], 2.54)
+        self.assertAlmostEqual(self.drawn_length(result.wires["tail"]), c[0] - a[0] + 2.54, places=6)
+        self.assertEqual(sum(r.bends for r in result.wires["tail"]), 0)
+        with patch("backend.schematic.ladder_solve._HANG_COLUMN", False):
+            before = legalise(p, symbols, nets)
+        self.assertGreater(self.drawn_length(before.wires["tail"]), self.drawn_length(result.wires["tail"]))
+
+    def test_a_hung_part_with_no_pin_facing_it_stays_on_its_trunk(self):
+        p, symbols, nets = self.chain()
+        result = legalise(p, symbols, nets)
+        self.assertEqual(tip(symbols, result, "H1", "1")[1], tip(symbols, result, "A", "2")[1])
+
+    def test_a_foreign_wire_keeps_out_of_the_room_of_a_power_symbol(self):
+        # P's rail pin faces down; a bus joins two parts hung either side of it and runs under the pin. The symbol drawn
+        # there is the planner's shortest stub and the symbol with its text (5.08 + 5.72 mm), wider than its stub: the bus
+        # passes below all of it, on the grid, where the 7.62 mm reservation let it pass through the symbol.
+        a = symbol("P", extra={"3": PinGeometry((0, 2.54), (0, 1))})
+        a.geometry[O] = OrientedGeometry(a.geometry[O].pins, (-3.81, -1.27, 3.81, 2.54))
+        symbols = [symbol("X"), a, symbol("Y"), symbol("S1", True), symbol("S2", True)]
+        p = plan(symbols, [row("r1", ["X", "P", "Y"]), row("bus", [], above="r1", kind="trunk")],
+                 spans=[Data(reference="S1", from_wire="in", to_wire="bus", orientation=O),
+                        Data(reference="S2", from_wire="out", to_wire="bus", orientation=O)],
+                 pins={"P": "P.1", "X": "X.2", "Y": "Y.1"})
+        nets = [Connection("in", (("X", "2"), ("P", "1"), ("S1", "1"))),
+                Connection("out", (("P", "2"), ("Y", "1"), ("S2", "1"))),
+                Connection("GND", (("P", "3"),), style="power"), Connection("bus", (("S1", "2"), ("S2", "2")))]
+        with patch("backend.schematic.ladder_solve._TERMINAL_ROOM", True):      # off by default: see the constant
+            result = legalise(p, symbols, nets)
+        x, y = tip(symbols, result, "P", "3")
+        under = [a for _net, a, b in self.segments(result.wires) if a[1] == b[1] and min(a[0], b[0]) < x < max(a[0], b[0])
+                 and a[1] > y]
+        self.assertTrue(under)
+        self.assertGreaterEqual(min(a[1] for a in under) - y, 5.08 + 5.72)
+        self.assertAlmostEqual(min(a[1] for a in under) / 1.27, round(min(a[1] for a in under) / 1.27), places=6)
+        with patch("backend.schematic.ladder_solve._TERMINAL_ROOM", False):
+            before = legalise(p, symbols, nets)
+        self.assertLess(min(a[1] for _n, a, b in self.segments(before.wires) if a[1] == b[1] and a[1] > y) - y, 5.08 + 5.72)
+
     def stack_toy(self, first="J1", second="J2"):
         symbols = [symbol("U1", True), symbol("L1", True), symbol("U2", True), symbol("L2", True),
                    symbol("H"), symbol("S")]
