@@ -569,8 +569,11 @@ class LadderSolveTests(unittest.TestCase):
                 if rng.random() < .5:
                     box_a = tuple(coordinate() for _ in range(4))
                     box_b = tuple(coordinate() for _ in range(4))
-                    entries.append((("o", len(entries)), None, lambda v, a=box_a, b=box_b: _overlap(v(a), v(b)),
-                                    (box_a, box_b), ("overlap",)))
+                    grown = (rng.randint(0, 3), rng.randint(0, 3))
+                    kind = ("overlap", grown) if rng.random() < .5 else ("overlap",)
+                    entries.append((("o", len(entries)), None,
+                                    lambda v, a=box_a, b=box_b, g=kind[1] if len(kind) > 1 else (0, 0): _overlap(v(a), v(b), g),
+                                    (box_a, box_b), kind))
                 else:
                     horizontal = rng.random() < .5
                     segment = tuple(coordinate() for _ in range(4))
@@ -586,6 +589,65 @@ class LadderSolveTests(unittest.TestCase):
             self.assertEqual([e[0] for e in got], [e[0] for e in expected])
             total += len(expected)
         self.assertGreater(total, 10)      # the comparison is not of empty lists
+
+    def nested_toy(self):
+        # P above Q above J; net a joins P to J's upper pin and b joins Q to J's lower pin, every pin facing left. Without
+        # a spacing rule the cheapest legal drawing runs b's drop a micrometre beside a's and beside J's upper tip.
+        j = PlacedSymbol("J", (0, 0), O, {O: OrientedGeometry(
+            {"1": PinGeometry((-5.08, 0), (-1, 0)), "2": PinGeometry((-5.08, 2.54), (-1, 0))}, (-5.08, -2.54, 3.81, 5.08))})
+        symbols = [symbol("P"), symbol("Q"), j]
+        nets = [Connection("a", (("P", "1"), ("J", "1"))), Connection("b", (("Q", "1"), ("J", "2")))]
+        p = plan(symbols, [row("r1", ["P"]), row("r2", ["Q"], above="r1"), row("r3", ["J"], above="r2")],
+                 pins={"P": "P.1", "Q": "Q.1", "J": "J.1"})
+        return p, symbols, nets
+
+    @staticmethod
+    def segments(wires):
+        return [(net, a, b) for net, routes in wires.items() for r in routes for a, b in zip(r.points, r.points[1:]) if a != b]
+
+    def test_parallel_wires_of_different_nets_keep_a_grid(self):
+        p, symbols, nets = self.nested_toy()
+        result = legalise(p, symbols, nets)
+        drawn = self.segments(result.wires)
+        self.assertTrue(any(net == "a" for net, *_ in drawn) and any(net == "b" for net, *_ in drawn))
+        for (na, a0, a1), (nb, b0, b1) in ((s, t) for s in drawn for t in drawn if s[0] < t[0]):
+            horizontal = a0[1] == a1[1]
+            if horizontal != (b0[1] == b1[1]):
+                continue
+            along, across = (0, 1) if horizontal else (1, 0)
+            low = max(min(a0[along], a1[along]), min(b0[along], b1[along]))
+            high = min(max(a0[along], a1[along]), max(b0[along], b1[along]))
+            if high - low > -1.27 + 1e-6:       # side by side, or end to end within a grid
+                self.assertGreaterEqual(abs(a0[across] - b0[across]), 1.27 - 1e-6, (na, a0, a1, nb, b0, b1))
+
+    def test_a_wire_keeps_a_grid_from_a_foreign_pin_tip_and_from_a_foreign_wire_end(self):
+        p, symbols, nets = self.nested_toy()
+        result = legalise(p, symbols, nets)
+        drawn = self.segments(result.wires)
+        owner = {(ref, number): net.net for net in nets for ref, number in net.pins}
+
+        def distance(point, a, b):
+            return max(max(min(a[i], b[i]) - point[i], point[i] - max(a[i], b[i]), 0) for i in (0, 1))
+
+        for s in symbols:
+            for number in s.geometry[O].pins:
+                point = tip(symbols, result, s.reference, number)
+                for net, a, b in drawn:
+                    if owner.get((s.reference, number)) != net:
+                        self.assertGreaterEqual(distance(point, a, b), 1.27 - 1e-6, (s.reference, number, net, a, b))
+        for net, a, b in drawn:
+            for other, c, d in drawn:
+                if net != other:
+                    for point in (a, b):
+                        self.assertGreaterEqual(distance(point, c, d), 1.27 - 1e-6, (net, point, other, c, d))
+
+    def test_wires_beside_a_body_stand_on_the_grid(self):
+        # the gap from a foreign body is measured from the wire's centre line: no coordinate a micrometre off
+        p, symbols, nets = self.nested_toy()
+        result = legalise(p, symbols, nets)
+        for net, a, b in self.segments(result.wires):
+            for value in (*a, *b):
+                self.assertAlmostEqual(value / 1.27, round(value / 1.27), places=6, msg=(net, a, b))
 
     def stack_toy(self, first="J1", second="J2"):
         symbols = [symbol("U1", True), symbol("L1", True), symbol("U2", True), symbol("L2", True),
@@ -738,6 +800,10 @@ class LadderSolveTests(unittest.TestCase):
         self.assertTrue(_overlap((0, 0, 10, 10), (5, 5, 15, 15)))
         self.assertFalse(_overlap((0, 0, 10, 10), (10, 0, 20, 10)))        # touching is allowed
         self.assertFalse(_overlap((0, 0, 10, 0), (5, -5, 6, 5)))           # a rectangle with no area is no conductor
+        # a box grown to keep a distance is live only if it had area before: a drop of no length keeps nothing away
+        self.assertTrue(_overlap((-3, -3, 13, 5), (11, 0, 12, 1), (3, 3)))
+        self.assertFalse(_overlap((-3, -3, 3, 5), (1, 0, 2, 1), (3, 3)))
+        self.assertFalse(_overlap((-3, -3, 13, 5), (13, 0, 14, 1), (3, 3)))         # exactly the distance apart: let
         self.assertTrue(_on_segment((5, 0), (0, 0), (10, 0), True))
         self.assertTrue(_on_segment((10, 0), (0, 0), (10, 0), True))       # the end counts: a short
         self.assertFalse(_on_segment((11, 0), (0, 0), (10, 0), True))
