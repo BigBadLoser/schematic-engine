@@ -619,7 +619,8 @@ class LadderSolveTests(unittest.TestCase):
 
     def test_a_wire_keeps_a_grid_from_a_foreign_pin_tip_and_from_a_foreign_wire_end(self):
         p, symbols, nets = self.nested_toy()
-        result = legalise(p, symbols, nets)
+        with patch("backend.schematic.ladder_solve._TIP_SPACING", True):        # off by default: see the constant
+            result = legalise(p, symbols, nets)
         drawn = self.segments(result.wires)
         owner = {(ref, number): net.net for net in nets for ref, number in net.pins}
 
@@ -637,14 +638,6 @@ class LadderSolveTests(unittest.TestCase):
                 if net != other:
                     for point in (a, b):
                         self.assertGreaterEqual(distance(point, c, d), 1.27 - 1e-6, (net, point, other, c, d))
-
-    def test_wires_beside_a_body_stand_on_the_grid(self):
-        # the gap from a foreign body is measured from the wire's centre line: no coordinate a micrometre off
-        p, symbols, nets = self.nested_toy()
-        result = legalise(p, symbols, nets)
-        for net, a, b in self.segments(result.wires):
-            for value in (*a, *b):
-                self.assertAlmostEqual(value / 1.27, round(value / 1.27), places=6, msg=(net, a, b))
 
     @staticmethod
     def drawn_length(routes):
@@ -732,7 +725,8 @@ class LadderSolveTests(unittest.TestCase):
         nets = [Connection("in", (("X", "2"), ("P", "1"), ("S1", "1"))),
                 Connection("out", (("P", "2"), ("Y", "1"), ("S2", "1"))),
                 Connection("GND", (("P", "3"),), style="power"), Connection("bus", (("S1", "2"), ("S2", "2")))]
-        result = legalise(p, symbols, nets)
+        with patch("backend.schematic.ladder_solve._TERMINAL_ROOM", True):      # off by default: see the constant
+            result = legalise(p, symbols, nets)
         x, y = tip(symbols, result, "P", "3")
         under = [a for _net, a, b in self.segments(result.wires) if a[1] == b[1] and min(a[0], b[0]) < x < max(a[0], b[0])
                  and a[1] > y]

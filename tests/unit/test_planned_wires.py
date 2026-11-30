@@ -307,7 +307,9 @@ class TerminalRoomRetryTests(unittest.TestCase):
             with mock.patch.dict(os.environ, {planned_wires.ROUTE_FROM_PLAN_ENV: "1"}):
                 result = direct_build._route(workflow, Path(directory), sheet_file, None)
         self.assertEqual(result, ("ok", "before"))
-        self.assertEqual(seen, [[], [{"point": [67.31, 25.4], "label": "B1.4"}]])
+        self.assertEqual([[{k: v for k, v in item.items() if k != "reason"} for item in call] for call in seen],
+                         [[], [{"point": [67.31, 25.4], "label": "B1.4"}]])
+        self.assertIn("No unobstructed power terminal exit from B1.4", seen[1][0]["reason"])     # why, for the record
 
 
 if __name__ == "__main__":

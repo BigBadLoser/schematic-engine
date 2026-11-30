@@ -339,6 +339,23 @@ WP5 makes the following interpretations explicit (general rules, not fixture set
   and foreign wire rectangles cannot enter this reservation. The chain-side rail slot also reserves `pitch_mm`
   per same-side rail pin. These are hard constraints; they protect the terminal builder's unobstructed exit.
   Label terminals have their own 5.08 mm conductor but no power-symbol reservation.
+- Wire shapes (2026-11-30, `docs/specs/router-follows-plan.md` step 3; the numbers are in the experiment log below).
+  (1) Two conductors of different nets that run the same way keep a grid (`_PARALLEL_MM`, 1.27 mm) between their lines,
+  side by side and end to end. 1.27 mm is KiCad's grid, the least distance at which two lines read as two, and the pitch
+  of the closest pins of ordinary symbols, so a wire along each of two neighbouring pins stays legal. Before, the
+  cheapest legal place for a second run was a micrometre beside the first. The rule is written only when a placement
+  breaks it (`late`), so a sheet it does not bite on is solved exactly as before. (2) A feedback part's wire may turn at
+  a pin's tip (`_TURN_AT_TIP`): its return drops straight from its own tip or a gap beyond, and lands on its host's tip
+  or a gap beyond; such a wire, where it passes over or ends at a tip of a part of its net, keeps no margin from that
+  part's body, only out of the body (the checker's rule; a symbol whose box ends at its tips has them on the body's
+  edge). (3) A hung part's tip is on its trunk or straight under (over) the tip of another pin of the net that faces it
+  and does not belong to a hung part (`_HANG_COLUMN`), on that pin's drop: the trunk can then run at the feeders' tips.
+  This replaces "hangs never stand off" above for that one case. Two more rules are written and off: the same grid
+  between a conductor and a foreign pin's tip or a foreign wire's end (`_TIP_SPACING`), and room for a power symbol
+  straight out of a rail pin that faces up or down (`_TERMINAL_ROOM`: foreign wires keep out of the terminal planner's
+  shortest stub and the symbol with its text, 5.08 + 5.72 mm rounded up to 11.43, as wide as the text rounded up to the
+  grid; bodies keep to the 7.62 mm reservation; a sideways rail pin has only that, because its symbol turns down or up
+  at the stub's end and the solver does not know which).
 - Bus, lead and drop rectangles are 0.002 mm thick. A bus excludes its joined endpoint bodies, and each lead/drop
   excludes only its own endpoint body. Same-net junctions are allowed. A conductor touching a foreign pin tip,
   or an endpoint touching a foreign conductor, is a hard short constraint. Different nets may cross strictly
