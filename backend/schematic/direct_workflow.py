@@ -1379,7 +1379,12 @@ class DirectWorkflow:
 
         MCP Pro writes a reference above its symbol and a value below it, on the symbol's axis, which for a part in a
         vertical chain is on the wire (FINDINGS section 13). The text is placed with ``field_placement``; always True.
+
+        The order matters: the net names are written first, so that the field placer sees them and keeps clear of them
+        (a name is written on its wire where it clears the symbols and pin texts; the reference, value and power texts
+        it ignores are about to move). The block captions are written last, over the placed fields.
         """
+        self._write_names_and_captions(root, schematic_file, intent, "names")
         scene, _coverage = measured_scene_from_kicad(schematic_file)
         plan = plan_fields(scene)
         if plan.moves:
@@ -1397,11 +1402,14 @@ class DirectWorkflow:
             }, indent=2, sort_keys=True),
             encoding="utf-8",
         )
-        self._write_names_and_captions(root, schematic_file, intent)
+        self._write_names_and_captions(root, schematic_file, intent, "captions")
         return True
 
-    def _write_names_and_captions(self, root: Path, schematic_file: Path, intent: SchematicIntent) -> None:
+    def _write_names_and_captions(
+        self, root: Path, schematic_file: Path, intent: SchematicIntent, part: str = "both",
+    ) -> None:
         """Write each meaningful net's name on its wire and a caption over each block (tight layout only).
+        ``part`` is "names", "captions" or "both"; the field placement runs between the two parts.
 
         Engineers do both (38 of 40 measured human sheets name nets, 28 of 40 carry titles). A label whose anchor lies
         on a wire joins that wire's net, so nothing is rewired. Skipped with ``KICAD_AI_WIRE_LABELS=0``.
@@ -1424,19 +1432,26 @@ class DirectWorkflow:
         for index, component in enumerate(network.components):
             names = {pin_net[p] for p in component.pins if p in pin_net}
             component_net[index] = next(iter(names)) if len(names) == 1 else None
+        # the texts the field placement is about to move are no obstacle for a name written before it
+        movable = {GeometryKind.REFERENCE, GeometryKind.VALUE, GeometryKind.POWER_TEXT} if part == "names" else set()
         solid = [
             i.bounds for i in scene.items
-            if i.kind in {GeometryKind.BODY, GeometryKind.POWER_GRAPHIC} or i.kind in TEXT_KINDS_FOR_LABELS
+            if i.kind in {GeometryKind.BODY, GeometryKind.POWER_GRAPHIC}
+            or (i.kind in TEXT_KINDS_FOR_LABELS and i.kind not in movable)
         ]
 
         def wire_box(item: Any) -> Any:
             (ax, ay), (bx, by) = item.segment
             return Bounds(min(ax, bx), min(ay, by), max(ax, bx), max(ay, by))
 
+        every_wire = [wire_box(i) for i in wires.values()]
         record: dict[str, Any] = {"nets": [], "captions": [], "skipped": []}
+        record_file = self._artifact_root.joinpath("wire-labels.json")
+        if part == "captions" and record_file.exists():
+            record = json.loads(record_file.read_text(encoding="utf-8"))
         label_writes: list[dict[str, Any]] = []
         placed: list[Any] = []
-        for net in nets_to_name(intent):
+        for net in (nets_to_name(intent) if part in ("names", "both") else ()):
             own = [
                 wires[sid] for index, component in enumerate(network.components) if component_net[index] == net.name
                 for sid in component.segments if sid in wires
@@ -1464,7 +1479,7 @@ class DirectWorkflow:
             record["nets"].append({"net": net.name, "point": [x, y], "rotation": rotation})
 
         text_writes: list[dict[str, Any]] = []
-        for block in intent.blocks:
+        for block in (intent.blocks if part in ("captions", "both") else ()):
             members = set(block.members)
             if len(members) < 2:
                 continue
@@ -1479,7 +1494,7 @@ class DirectWorkflow:
             )
             caption = (block.label or block.name).replace("_", " ").title()
             width = text_width_mm(caption, self.CAPTION_TEXT_MM)
-            point = plan_caption(area, caption, [*solid, *placed], width, self.CAPTION_TEXT_MM)
+            point = plan_caption(area, caption, [*solid, *every_wire, *placed], width, self.CAPTION_TEXT_MM)
             if point is None:
                 record["skipped"].append({"block": block.name, "reason": "no clear place above the block"})
                 continue
@@ -1493,9 +1508,7 @@ class DirectWorkflow:
                 self._write(root, schematic_file, "sch_add_text", {"items": text_writes})
         except Exception as error:  # the layout stands without its names
             record["error"] = str(error)
-        self._artifact_root.joinpath("wire-labels.json").write_text(
-            json.dumps(record, indent=2, sort_keys=True), encoding="utf-8",
-        )
+        record_file.write_text(json.dumps(record, indent=2, sort_keys=True), encoding="utf-8")
 
     def _initial_layout_policy(self) -> LayoutPolicy:
         """The layout policy a build starts from; the environment can override it for experiments."""

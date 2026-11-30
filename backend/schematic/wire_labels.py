@@ -16,9 +16,12 @@ from .presentation_geometry import Bounds, label_text_bounds
 GRID_MM = 1.27
 SLIDE_MM = 2.54
 CAPTION_GAP_MM = 2.54
-CAPTION_MAX_LIFTS = 4
+CAPTION_MAX_LIFTS = 6
+CAPTION_MAX_SHIFTS = 8
 END_MARGIN_MM = 1.27
-CLEARANCE_MM = 0.2
+CLEARANCE_MM = 0.8        # kept between a written name or caption and anything else (was 0.2: texts touched)
+ROOM_MM = 2.0             # among clear places on a wire the one with the most room wins, counting up to this much
+TIGHT_CLEARANCE_MM = 0.4  # a net name is written with this when no stretch of its wire has the full clearance
 _AUTO_NAME = re.compile(r"^(N_|Net-|unconnected)|^N\$")
 
 Point = tuple[float, float]
@@ -61,14 +64,24 @@ def _length(segment: Segment) -> float:
     return abs(ax - bx) + abs(ay - by)
 
 
-def _clear(box: Bounds, obstacles: Sequence[Bounds]) -> bool:
-    return not any(_hits(box, item) for item in obstacles)
+def _clear(box: Bounds, obstacles: Sequence[Bounds], clearance: float = CLEARANCE_MM) -> bool:
+    return not any(_hits(box, item, clearance) for item in obstacles)
 
 
-def _hits(box: Bounds, item: Bounds) -> bool:
+def _gap(box: Bounds, obstacles: Sequence[Bounds]) -> float:
+    """The distance from ``box`` to the nearest obstacle (0 when they touch or overlap; a wire is a box of no width)."""
+    nearest = math.inf
+    for item in obstacles:
+        dx = max(item.left - box.right, box.left - item.right, 0.0)
+        dy = max(item.top - box.bottom, box.top - item.bottom, 0.0)
+        nearest = min(nearest, math.hypot(dx, dy))
+    return nearest
+
+
+def _hits(box: Bounds, item: Bounds, clearance: float = CLEARANCE_MM) -> bool:
     return (
-        box.left < item.right + CLEARANCE_MM and box.right > item.left - CLEARANCE_MM
-        and box.top < item.bottom + CLEARANCE_MM and box.bottom > item.top - CLEARANCE_MM
+        box.left < item.right + clearance and box.right > item.left - clearance
+        and box.top < item.bottom + clearance and box.bottom > item.top - clearance
     ) or (
         # a wire is a line of no thickness: it hits a box it passes through
         (item.right - item.left < 1e-6 or item.bottom - item.top < 1e-6)
@@ -85,10 +98,26 @@ def plan_wire_label(
 ) -> tuple[Point, int] | None:
     """Where to write ``net_name`` on its wire, as (point, rotation), or None when no stretch of it is clear.
 
-    The longest horizontal segment first (text reads along it), then the longest vertical. The label starts at the
-    segment's midpoint on the grid and slides along it in 2.54 mm steps, both ways, until its text clears every
-    obstacle and every other segment of the same net.
+    The longest horizontal segment first (text reads along it), then the longest vertical. The label is tried at the
+    segment's midpoint on the grid and at every 2.54 mm step from it, both ways; of the places whose text clears every
+    obstacle and every other segment of the same net by ``CLEARANCE_MM``, the one with the most room wins (counted up
+    to ``ROOM_MM``; the nearest to the middle on a tie). Only when no stretch of the wire has a place is the search
+    repeated with ``TIGHT_CLEARANCE_MM`` (a name that is close to something beats a net with no name).
     """
+    for clearance in (CLEARANCE_MM, TIGHT_CLEARANCE_MM):
+        found = _plan_wire_label(segments, obstacles, text_width_mm, text_height_mm, clearance)
+        if found is not None:
+            return found
+    return None
+
+
+def _plan_wire_label(
+    segments: Sequence[Segment],
+    obstacles: Sequence[Bounds],
+    text_width_mm: float,
+    text_height_mm: float,
+    clearance: float,
+) -> tuple[Point, int] | None:
     usable = [s for s in segments if _length(s) >= 2 * END_MARGIN_MM + GRID_MM and (s[0][0] == s[1][0] or s[0][1] == s[1][1])]
     horizontal = sorted((s for s in usable if s[0][1] == s[1][1]), key=_length, reverse=True)
     vertical = sorted((s for s in usable if s[0][0] == s[1][0]), key=_length, reverse=True)
@@ -103,14 +132,19 @@ def plan_wire_label(
         offsets = [0.0]
         for step in range(1, steps + 1):
             offsets += [step * SLIDE_MM, -step * SLIDE_MM]
+        best: tuple[float, Point] | None = None
         for offset in offsets:
             along = _snap(middle + offset)
             if not lo - 1e-6 <= along <= hi + 1e-6:
                 continue
             point = (segment[0][0], along) if is_vertical else (along, segment[0][1])
             box = _label_box(point, is_vertical, text_width_mm, text_height_mm)
-            if _clear(box, obstacles) and _clear(box, others):
-                return point, 90 if is_vertical else 0
+            if _clear(box, obstacles, clearance) and _clear(box, others, clearance):
+                room = min(_gap(box, obstacles), _gap(box, others), ROOM_MM)
+                if best is None or room > best[0] + 1e-6:      # the first of equal rooms is the nearest to the middle
+                    best = (room, point)
+        if best is not None:
+            return best[1], 90 if is_vertical else 0
     return None
 
 
@@ -121,10 +155,23 @@ def plan_caption(
     text_width_mm: float,
     text_height_mm: float,
 ) -> Point | None:
-    """The left-bottom point of a caption centred above a block, lifted by 2.54 mm until clear (at most four times)."""
-    x = _snap((block_bounds.left + block_bounds.right) / 2 - text_width_mm / 2)
+    """The left-bottom point of a caption above a block, clear of every obstacle (wires included), or None.
+
+    It starts centred over the block, 2.54 mm above it. When that is taken it slides sideways in 2.54 mm steps (the
+    nearest to the centre first, both ways, while its middle stays over the block), and when no step on that line is clear it is lifted by 2.54 mm and tries
+    again: at most six lifts, eight steps each way. The first clear place in that order is the nearest one to the
+    block's centre.
+    """
+    centre = _snap((block_bounds.left + block_bounds.right) / 2 - text_width_mm / 2)
+    shifts = [0.0]
+    for step in range(1, CAPTION_MAX_SHIFTS + 1):
+        shifts += [step * SLIDE_MM, -step * SLIDE_MM]
     for lift in range(CAPTION_MAX_LIFTS + 1):
         y = _snap(block_bounds.top - CAPTION_GAP_MM - lift * SLIDE_MM)
-        if _clear(Bounds(x, y - text_height_mm, x + text_width_mm, y), obstacles):
-            return x, y
+        for shift in shifts:
+            x = _snap(centre + shift)
+            if not block_bounds.left <= x + text_width_mm / 2 <= block_bounds.right:
+                continue          # a caption stays over its block
+            if _clear(Bounds(x, y - text_height_mm, x + text_width_mm, y), obstacles):
+                return x, y
     return None
