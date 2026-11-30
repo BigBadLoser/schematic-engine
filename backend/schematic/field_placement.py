@@ -43,6 +43,7 @@ PREFERRED_SIDE = {
 SIDE_PREF = 0.4           # vertical parts: Reference on the right 62%; horizontal: Reference above, Value below (default)
 SIDE_PREF_ACROSS = 0.2    # horizontal parts: beside the part is the less usual place
 SAME_SIDE_BONUS = 0.5     # Reference and Value share a side on 72% of vertical parts
+_HARD_KINDS = ("wire", "symbol", "text")
 FIELD_KINDS = (K.REFERENCE, K.VALUE, K.POWER_TEXT)
 # The solve stops on CP-SAT's deterministic budget (reproducible on any load or machine with one worker), because a
 # wall-clock limit made the chosen positions depend on how busy the machine was; the wall clock is only a safety net.
@@ -371,13 +372,90 @@ def _solve_with_continuation(
     return again, again_name.replace("cp-sat", "cp-sat, continued", 1)
 
 
+def _components(priced: list[list[tuple[str, Bounds, float, dict[str, int]]]], pairs: list | None) -> list[list[int]]:
+    """Groups of fields that can influence each other: two fields are joined when any candidate of one overlaps any
+    candidate of the other (the same test the model prices), or when they are a part's reference and value (the
+    same-side bonus). Fields in different groups never interact, so each group is solved alone, which CP-SAT proves
+    optimal in a fraction of the time the whole sheet needs (the whole sheet used to end at the budget with overlaps)."""
+    parent = list(range(len(priced)))
+
+    def find(i: int) -> int:
+        while parent[i] != i:
+            parent[i] = parent[parent[i]]
+            i = parent[i]
+        return i
+
+    def join(a: int, b: int) -> None:
+        parent[find(a)] = find(b)
+
+    cell = 6.0
+    buckets: dict[tuple[int, int], list[tuple[int, Bounds]]] = defaultdict(list)
+    for f_index, row in enumerate(priced):
+        for _side, box, _cost, _found in row:
+            padded = _inflate(box, MARGIN_MM / 2)
+            for gx in range(int(padded.left // cell), int(padded.right // cell) + 1):
+                for gy in range(int(padded.top // cell), int(padded.bottom // cell) + 1):
+                    buckets[(gx, gy)].append((f_index, padded))
+    for members in buckets.values():
+        for i, (fa, boxa) in enumerate(members):
+            for fb, boxb in members[i + 1:]:
+                if fa != fb and find(fa) != find(fb) and _overlap(boxa, boxb):
+                    join(fa, fb)
+    for ref_i, val_i, _combos in pairs or []:
+        join(ref_i, val_i)
+    groups: dict[int, list[int]] = defaultdict(list)
+    for f_index in range(len(priced)):
+        groups[find(f_index)].append(f_index)
+    return sorted(groups.values())
+
+
 def _solve(
+    fields: list[GeometryItem], priced: list[list[tuple[str, Bounds, float, dict[str, int]]]], pairs: list | None = None,
+    budget: float = _SOLVER_DETERMINISTIC_TIME, seconds: float = _SOLVER_SECONDS, hint: list[int] | None = None,
+) -> tuple[list[int], str]:
+    """The index of the chosen candidate for each field, and which solver chose. Independent groups of fields are
+    solved separately; the result is proven only when every group is."""
+    groups = _components(priced, pairs) if len(priced) > 1 else [list(range(len(priced)))]
+    if len(groups) <= 1:
+        return _solve_group(fields, priced, pairs, budget, seconds, hint)
+    chosen = [0] * len(priced)
+    names: list[str] = []
+    for group in groups:
+        local = {f_index: position for position, f_index in enumerate(group)}
+        sub_pairs = [
+            (local[ref_i], local[val_i], combos) for ref_i, val_i, combos in pairs or [] if ref_i in local and val_i in local
+        ]
+        picked, name = _solve_group(
+            [fields[i] for i in group], [priced[i] for i in group], sub_pairs, budget, seconds,
+            [hint[i] for i in group] if hint is not None else None,
+        )
+        for f_index, pick in zip(group, picked):
+            chosen[f_index] = pick
+        names.append(name)
+    for name in ("greedy", "cp-sat (wall-clock limit)", "cp-sat (deterministic limit)"):
+        if name in names:
+            return chosen, name
+    return chosen, "cp-sat" if "cp-sat" in names else names[0]
+
+
+def _solve_group(
     fields: list[GeometryItem], priced: list[list[tuple[str, Bounds, float, dict[str, int]]]], pairs: list | None = None,
     budget: float = _SOLVER_DETERMINISTIC_TIME, seconds: float = _SOLVER_SECONDS, hint: list[int] | None = None,
 ) -> tuple[list[int], str]:
     """The index of the chosen candidate for each field, and which solver chose."""
     if not fields:
         return [], "none"
+    return _solve_model(priced, pairs, budget, seconds, hint)
+
+
+def _solve_model(
+    priced: list[list[tuple[str, Bounds, float, dict[str, int]]]], pairs: list | None, budget: float, seconds: float,
+    hint: list[int] | None,
+) -> tuple[list[int], str]:
+    """One CP-SAT model of the choice. A place that lies on a wire, a symbol or a fixed text is dropped for a field that
+    has some place that does not: it would only be taken to trade one collision for another, and about half of all
+    places are such, so the model (and the number of overlap variables, which grows with the square) is far smaller
+    and is proven optimal where the full one ended at its budget."""
     try:
         from ortools.sat.python import cp_model
     except ImportError:  # pragma: no cover - ortools is a dependency of the engine
@@ -386,12 +464,24 @@ def _solve(
     pick: list[list] = []
     scale = 100
     objective = []
+    # the places a field may take (None: any)
+    allowed: list[set[int] | None] = []
+    for row in priced:
+        free = {c for c, (_side, _box, _cost, found) in enumerate(row) if not any(kind in found for kind in _HARD_KINDS)}
+        allowed.append(free if free and len(free) < len(row) else None)
     for f_index, row in enumerate(priced):
         variables = [model.NewBoolVar(f"f{f_index}c{c}") for c in range(len(row))]
-        model.AddExactlyOne(variables)
+        if allowed[f_index] is None:
+            model.AddExactlyOne(variables)
+        else:
+            model.AddExactlyOne([variables[c] for c in sorted(allowed[f_index])])
+            for c in range(len(row)):
+                if c not in allowed[f_index]:
+                    model.Add(variables[c] == 0)
         pick.append(variables)
         for c, (_side, _box, cost, _found) in enumerate(row):
-            objective.append(int(round(cost * scale)) * variables[c])
+            if allowed[f_index] is None or c in allowed[f_index]:
+                objective.append(int(round(cost * scale)) * variables[c])
     # candidates of different fields that land on each other: bucket them to find the pairs
     cell = 6.0
     buckets: dict[tuple[int, int], list[tuple[int, int, Bounds]]] = defaultdict(list)
@@ -408,6 +498,8 @@ def _solve(
                 if fa == fb or (fa, ca, fb, cb) in seen or (fb, cb, fa, ca) in seen:
                     continue
                 seen.add((fa, ca, fb, cb))
+                if allowed[fa] is not None and ca not in allowed[fa] or allowed[fb] is not None and cb not in allowed[fb]:
+                    continue
                 if _overlap(boxa, boxb):
                     clash = model.NewBoolVar(f"x{fa}_{ca}_{fb}_{cb}")
                     model.Add(clash >= pick[fa][ca] + pick[fb][cb] - 1)
