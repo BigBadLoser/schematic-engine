@@ -62,6 +62,7 @@ GUARDED_WRITE_TOOLS = {
     "sch_add_missing_junctions",
     "sch_fix_readability",
     "sch_set_sheet_size",
+    "sch_fit_to_page",
     "sch_align_to_grid",
     "sch_straighten_wires",
     "sch_resolve_label_overlaps",

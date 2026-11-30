@@ -260,6 +260,11 @@ def build_direct(
             junctions = workflow._write(root, schematic_file, "sch_add_missing_junctions", {})
         with timing.stage("fields"):      # includes the net names and block captions (`_write_names_and_captions`)
             fields_placed = workflow._place_fields(root, schematic_file, intent)
+        with timing.stage("fit_page"):      # the extent is known only now: power symbols, net names and captions are in
+            page = workflow._write(root, schematic_file, "sch_fit_to_page", {})
+            Path(workflow._artifact_root).joinpath("page-fit.json").write_text(
+                json.dumps(page, indent=2, sort_keys=True), encoding="utf-8",
+            )
         with timing.stage("checks"):
             try:
                 checks = _checks(workflow, root, schematic_file, intent, fields_placed)
@@ -299,7 +304,7 @@ def build_direct(
         "mode": "direct",
         "profile": PROFILE,
         "layout": state.get("layout"),
-        "stages": ["create", "place", "terminals_and_routes", "fields", "checks"],
+        "stages": ["create", "place", "terminals_and_routes", "fields", "fit_page", "checks"],
         "placement": {
             reference: {
                 "position": list(p.position), "rotation": p.orientation.rotation, "mirror": p.orientation.mirror,

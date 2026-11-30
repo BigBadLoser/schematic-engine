@@ -297,9 +297,10 @@ def _canonical_items(items: list[GeometryItem]) -> list[GeometryItem]:
 
 
 def measured_scene_from_kicad(
-    path: Path, *, netlist_xml: str | None = None,
+    path: Path | None, *, netlist_xml: str | None = None, source: str | None = None,
 ) -> tuple[GeometryScene, dict[str, Any]]:
-    doc = parse_kicad_sexpr(path.read_text(encoding="utf-8"))
+    """The scene of a saved schematic: read from ``path``, or from ``source`` (its text) when that is given."""
+    doc = parse_kicad_sexpr(source if source is not None else path.read_text(encoding="utf-8"))
     libraries = _one(doc, "lib_symbols")
     definitions = {
         str(s[1]): s
