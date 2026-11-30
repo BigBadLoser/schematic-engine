@@ -70,7 +70,8 @@ _HANG_COLUMN = True
 # are not hung parts', the trunk runs at the height of the tip of one of them (the row two pins in line stand on), and the hung
 # part's tip lies beyond it on its side; the drop from that tip to the trunk is an ordinary leg of the net (priced as wire,
 # kept off bodies, foreign tips and other nets' wires like every other). Before, the hung part's tip set the trunk's height.
-_HANG_TAP = True
+# Off: tally_timecode and the gammas gain, but uno_r4_power, demo_ampac, demo_lm317 and gamma_sipm lose (see 4b's experiment log).
+_HANG_TAP = False
 _KEEP_EVERY = 16            # incumbents between copies of a clean one, to fall back on if the budget ends on a broken one
 _WIRE_SHARE = 0.4           # of the budget, the first search, without the crossings, which the weighted one continues
 _MONOTONE = False           # the weighted stage starts from the previous placement completed, and may not end above it (no gain: see 4b)
@@ -886,7 +887,7 @@ def _solve(plan, symbols, nets, gap_mm, pitch_mm, diagnose, anchors=None, learne
             model.Add(py == host_y).OnlyEnforceIf(level)
             model.Add(py != host_y).OnlyEnforceIf(level.Not())
             disjoint(rect(ref), (left, host_y - _GRID, right, host_y + _GRID), "hang corridor", [ref, ep[0]], waived=level)
-        if not taps and not columns:            # the part stands at a fixed height from its wire only when its tip is on it
+        if not taps:            # with a tap the part no longer stands at a fixed height from its wire (see ``prunable``)
             hang_links.append((ref, _mm(geoms[ref].pins[candidates[0][1]].point[1]), wy))
         l, t, r, b = rect(ref)
         if hang.side in ("below", "above"):

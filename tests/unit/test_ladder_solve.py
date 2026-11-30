@@ -708,7 +708,8 @@ class LadderSolveTests(unittest.TestCase):
                 patch("backend.schematic.ladder_solve._HANG_TAP", False):
             before = legalise(p, symbols, nets)
         self.assertGreater(self.drawn_length(before.wires["tail"]), self.drawn_length(result.wires["tail"]))
-        tapped = legalise(p, symbols, nets)             # a tap: the same straight trunk at the tips, H anywhere along it
+        with patch("backend.schematic.ladder_solve._HANG_TAP", True):
+            tapped = legalise(p, symbols, nets)         # a tap: the same straight trunk at the tips, H anywhere along it
         a, b, c, h = (tip(symbols, tapped, ref, number) for ref, number in nets[2].pins)
         self.assertEqual((a[1], b[1]), (b[1], c[1]))
         self.assertLessEqual(self.drawn_length(tapped.wires["tail"]), self.drawn_length(result.wires["tail"]) + 1e-6)
@@ -725,7 +726,8 @@ class LadderSolveTests(unittest.TestCase):
         # the row as short as its two pins allow, where a tip on the wire held the pins apart by both hung bodies. The legs are wires: drawn, counted in the length,
         # straight down from the wire to the tips (a T, no corner), and the tips never above the wire.
         p, symbols, nets = self.chain()
-        result = legalise(p, symbols, nets)
+        with patch("backend.schematic.ladder_solve._HANG_TAP", True):       # off by default: see the constant
+            result = legalise(p, symbols, nets)
         (ax, ay), (bx, by) = tip(symbols, result, "A", "2"), tip(symbols, result, "B", "1")
         self.assertEqual(ay, by)
         self.assertTrue(any(tip(symbols, result, ref, "1")[1] > ay + 1e-9 for ref in ("H1", "H2")))     # tapped
@@ -757,7 +759,8 @@ class LadderSolveTests(unittest.TestCase):
                  hangs=[Data(reference="TP", wire="sig", host="A.2", side="above", orientation=O, rank=0)],
                  pins={"A": "A.2", "B": "B.1"})
         nets = [Connection("sig", (("A", "2"), ("B", "1"), ("TP", "1")))]
-        result = legalise(p, symbols, nets)
+        with patch("backend.schematic.ladder_solve._HANG_TAP", True):
+            result = legalise(p, symbols, nets)
         (ax, ay), (bx, by), (tx, ty) = (tip(symbols, result, r, n) for r, n in (("A", "2"), ("B", "1"), ("TP", "1")))
         self.assertEqual(ay, by)
         self.assertLessEqual(ty, ay + 1e-9)

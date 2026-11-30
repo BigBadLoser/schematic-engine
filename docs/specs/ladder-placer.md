@@ -350,7 +350,14 @@ WP5 makes the following interpretations explicit (general rules, not fixture set
   part's body, only out of the body (the checker's rule; a symbol whose box ends at its tips has them on the body's
   edge). (3) A hung part's tip is on its trunk or straight under (over) the tip of another pin of the net that faces it
   and does not belong to a hung part (`_HANG_COLUMN`), on that pin's drop: the trunk can then run at the feeders' tips.
-  This replaces "hangs never stand off" above for that one case. Two more rules are written and off: the same grid
+  This replaces "hangs never stand off" above for that one case. (4) Written and off (`_HANG_TAP`, 2026-11-30): a part hung
+  above or below a wire of free height, on a net with two or more pins that are not hung parts', may tap the trunk by a leg:
+  the trunk runs at the tip height of one of those pins (the row two in-line pins stand on, a feeder's tip) and the hung
+  part's tip lies on the trunk or beyond it on its side. The leg is that pin's ordinary drop in the net's wire model (in
+  `drawn_wires`, priced as wire, kept off bodies, foreign tips and other nets' wires like every leg), with a tie preference
+  for no leg. It draws tally_timecode's LTC_IN as one straight line with the test point and the divider tapped off it,
+  but the freer model moves other sheets' placements (uno_r4_power, demo_ampac, gamma_sipm); the numbers are in the log.
+  Two more rules are written and off: the same grid
   between a conductor and a foreign pin's tip or a foreign wire's end (`_TIP_SPACING`), and room for a power symbol
   straight out of a rail pin that faces up or down (`_TERMINAL_ROOM`: foreign wires keep out of the terminal planner's
   shortest stub and the symbol with its text, 5.08 + 5.72 mm rounded up to 11.43, as wide as the text rounded up to the
@@ -591,6 +598,33 @@ In the harness, `KICAD_AI_LADDER_PLACEMENT=<file or folder>` takes positions fro
   The picture of the second reads well, but the cause is real: holding C19's rail pin level with U5C pin 8 pulls the amplifier stage
   down, +44 mm on OPAMP_A_N, +37 mm on LTC_IN, +24 mm on MIC_PASSTHROUGH. A future try needs the bypass to sit off the stage's
   rows, not beside a row-end unit. The second variant is kept on branch `experiment/bypass-rail-hang` (not merged).
+
+- **2026-11-30, hang taps (`_HANG_TAP`): three attempts, left off.** Aim: the trunk of a net with a hung part runs on the row
+  of its in-line pins and the hung part is a T-tap off it (router-follows-plan step 3, mechanism A: tally_timecode LTC_IN
+  router 34.3 mm / 0 corners against the plan's 49.5 / 4, MIC_PASSTHROUGH 52.1/4 against 62.2/4, bms_supply FB 52.1/2
+  against 63.5/4). Before (wire mm / corners / crossings; switch off, then `KICAD_AI_ROUTE_FROM_PLAN=1`): tally_timecode
+  372.1/16/4, 405.1/24/3; bms_supply 226.1/10/1, 243.8/14/0; opamp 234.9/5/0, 238.5/6/0.
+  - Attempt 1, every hang above or below may stand off its trunk by a leg of any length (the "hang row" equality made an
+    inequality): switch on, tally_timecode 494.8/22/6, bms_supply 261.6/12/1, opamp 236.2/7/0. The wider model searched
+    worse in the budget (tally_timecode's best seed price 704.7 against 505.2): the comparator floated off, R22 hung 20 mm
+    down.
+  - Attempt 2, a leg only where the trunk's height is free and the trunk runs at the tip height of another pin of the
+    net that is not a hung part's: switch on, tally_timecode 334.0/19/4 (LTC_IN straight), bms_supply 264.2/14/0, opamp
+    236.2/7/0; switch off, tally_timecode 331.5/15/5 and bms_supply no longer builds (the router hits VIN).
+  - Attempt 3, as 2, only on nets with two or more such pins (a single pin and its test point keep the tip on the
+    trunk). Three sheets: switch on, tally_timecode 364.5/18/3, bms_supply 248.9/16/0, opamp 236.2/6/0; switch off
+    356.9/12/3, 231.1/10/1, 231.1/5/0. All 14, switch off: buck 64.8/1/0, lm317 358.1/15/0 (the router draws rect to a
+    far PWR_FLAG), opamp 231.1/5/0, ampac 311.1/7/1, bms_supply 231.1/10/1, gamma_preamp 284.5/12/0, gamma_sipm 323.9/12/3,
+    piaa 175.3/12/1, pico 316.2/9/1, pmod 205.7/10/1, tally_power 288.3/17/1, tally_timecode 356.9/12/3, uno 887.7/40/8;
+    switch on: buck 64.8/1/0, lm317 205.7/10/0, opamp 236.2/6/0, ampac 332.7/9/0, bms_supply 248.9/16/0, gamma_preamp
+    236.2/9/0, gamma_sipm 327.7/11/0, piaa 170.2/8/1, pico 316.2/9/2, pmod 205.7/10/1, tally_power 273.1/13/1, tally_timecode
+    364.5/18/3, uno 979.4/29/11 (bitaxe_power found no placement either way, a known failure). The gate fails on ampac
+    (crossings 0 to 1) and gamma_sipm (1 to 3) switch off, uno (8 to 11) switch on; uno's buck output drifts right, and
+    bms_supply's FB is not helped: its trunk cannot run at U3.5's height because D9's ground stub stands across it.
+  The rule is sound where it fires (tally_timecode's LTC_IN, the gammas, tally_power), but it moves the placement of every
+  sheet with a hung part through the search, and the 20 s budget does not always find the better one. A future try could
+  give the tap only to the net it is meant for (a hang whose tip now sets a free trunk above or below two in-line pins)
+  and hint the search with the current placement, so other sheets keep theirs.
 
 ## 4c. Multi-unit parts: each unit is a placeable (2026-10-14; built)
 
