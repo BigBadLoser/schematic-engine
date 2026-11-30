@@ -66,6 +66,11 @@ _TERMINAL_ROOM = False
 _TERMINAL_STUB_MM = 5.08
 # A hung part may stand straight under (over) another pin of its net that faces it, off the trunk (see "hang row").
 _HANG_COLUMN = True
+# A part hung above or below its wire may meet the trunk by a leg (2026-11-30): its tip lies on the trunk or beyond it on the
+# hang's side, and the drop from the tip to the trunk is an ordinary leg of the net (priced as wire, kept off bodies, foreign
+# tips and other nets' wires like every other). The trunk can then run on the row of the pins it joins in line, and the hung
+# part is a T-tap off it, where its tip set the trunk's height before. It includes ``_HANG_COLUMN``'s case.
+_HANG_TAP = True
 _KEEP_EVERY = 16            # incumbents between copies of a clean one, to fall back on if the budget ends on a broken one
 _WIRE_SHARE = 0.4           # of the budget, the first search, without the crossings, which the weighted one continues
 _MONOTONE = False           # the weighted stage starts from the previous placement completed, and may not end above it (no gain: see 4b)
@@ -843,7 +848,12 @@ def _solve(plan, symbols, nets, gap_mm, pitch_mm, diagnose, anchors=None, learne
         columns = [q for q in net_map[hang.wire][1]
                    if direction and _HANG_COLUMN and q[0] != ref and q[0] not in hung_parts
                    and direction * geoms[q[0]].pins[q[1]].normal[1] > .5]
-        if not columns:
+        tapped = bool(direction) and _HANG_TAP
+        if tapped:
+            # On the trunk or beyond it on the hang's side: the pin's own drop (written with the net's legs) is the tap.
+            require(direction * (py - wy) >= 0, "hang row", [ref, ep[0]])
+            alignment.append(direction * (py - wy))         # on a tie, the tip on the trunk (a leg of no length)
+        elif not columns:
             require(py == wy, "hang row", [ref, ep[0]])
         else:
             present = group("hang row", [ref, ep[0]])
@@ -866,7 +876,8 @@ def _solve(plan, symbols, nets, gap_mm, pitch_mm, diagnose, anchors=None, learne
             model.Add(py == host_y).OnlyEnforceIf(level)
             model.Add(py != host_y).OnlyEnforceIf(level.Not())
             disjoint(rect(ref), (left, host_y - _GRID, right, host_y + _GRID), "hang corridor", [ref, ep[0]], waived=level)
-        hang_links.append((ref, _mm(geoms[ref].pins[candidates[0][1]].point[1]), wy))
+        if not tapped and not columns:          # the part stands at a fixed height from its wire only when its tip is on it
+            hang_links.append((ref, _mm(geoms[ref].pins[candidates[0][1]].point[1]), wy))
         l, t, r, b = rect(ref)
         if hang.side in ("below", "above"):
             pass        # the signal pin's direction, checked above, puts the part on its side of the wire
