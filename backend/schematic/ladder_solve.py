@@ -66,8 +66,8 @@ _TERMINAL_ROOM = False
 _TERMINAL_STUB_MM = 5.08
 # A hung part may stand straight under (over) another pin of its net that faces it, off the trunk (see "hang row").
 _HANG_COLUMN = True
-# A part hung above or below a wire of free height may tap it by a leg (2026-11-30): the trunk runs at the height of the tip
-# of another pin of the net that is not a hung part's (the row two pins in line stand on, a feeder's tip), and the hung
+# A part hung above or below a wire of free height may tap it by a leg (2026-11-30): where the net joins two or more pins that
+# are not hung parts', the trunk runs at the height of the tip of one of them (the row two pins in line stand on), and the hung
 # part's tip lies beyond it on its side; the drop from that tip to the trunk is an ordinary leg of the net (priced as wire,
 # kept off bodies, foreign tips and other nets' wires like every other). Before, the hung part's tip set the trunk's height.
 _HANG_TAP = True
@@ -854,6 +854,8 @@ def _solve(plan, symbols, nets, gap_mm, pitch_mm, diagnose, anchors=None, learne
         taps = [q for q in net_map[hang.wire][1]
                 if direction and _HANG_TAP and (hang.wire in free_trunks or hang.wire in hung_free)
                 and q[0] != ref and q[0] not in hung_parts]
+        if len(taps) < 2:
+            taps = []           # one pin and its hung parts: no line through pins for the trunk to keep to
         if not columns and not taps:
             require(py == wy, "hang row", [ref, ep[0]])
         else:
