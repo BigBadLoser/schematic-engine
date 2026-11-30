@@ -721,13 +721,14 @@ class LadderSolveTests(unittest.TestCase):
         self.assertEqual(tip(symbols, result, "H1", "1")[1], tip(symbols, result, "A", "2")[1])
 
     def test_hung_parts_tap_the_row_by_legs_and_the_legs_are_drawn_and_priced(self):
-        # Two parts hung below a row's wire. A tap leg lets them stand under the row, the row as short as its two pins allow,
-        # where a tip on the wire held the pins apart by both hung bodies. The legs are wires: drawn, counted in the length,
+        # Two parts hung below the wire of a sideways pin (a trunk of free height). A tap leg lets them stand under the row,
+        # the row as short as its two pins allow, where a tip on the wire held the pins apart by both hung bodies. The legs are wires: drawn, counted in the length,
         # straight down from the wire to the tips (a T, no corner), and the tips never above the wire.
         p, symbols, nets = self.chain()
         result = legalise(p, symbols, nets)
         (ax, ay), (bx, by) = tip(symbols, result, "A", "2"), tip(symbols, result, "B", "1")
         self.assertEqual(ay, by)
+        self.assertTrue(any(tip(symbols, result, ref, "1")[1] > ay + 1e-9 for ref in ("H1", "H2")))     # tapped
         for ref in ("H1", "H2"):
             hx, hy = tip(symbols, result, ref, "1")
             self.assertGreaterEqual(hy, ay - 1e-9)
