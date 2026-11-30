@@ -625,6 +625,18 @@ In the harness, `KICAD_AI_LADDER_PLACEMENT=<file or folder>` takes positions fro
   sheet with a hung part through the search, and the 20 s budget does not always find the better one. A future try could
   give the tap only to the net it is meant for (a hang whose tip now sets a free trunk above or below two in-line pins)
   and hint the search with the current placement, so other sheets keep theirs.
+- **2026-11-30, wire polish (`backend/schematic/ladder_wires.py`, `KICAD_AI_WIRE_POLISH=1`, off by default).** After the winning
+  placement is final, the same model is solved again with every part pinned (`_solve(..., anchors=...)`; orientation is the
+  plan's, not a variable) and `_HANG_TAP` on for that call only; the new wires are kept only if every part is where and as it was,
+  `_seed_price` is lower by more than 1e-6 and wires through bodies, shorts and crossings are not more. Called from
+  `sbx.ladder._placements` after the cache read and `prefer_compact`, so a cached placement is polished too (not stored: 0.1-1.5 s,
+  10 s for bitaxe_power). Accepted on the cached five-seed placements (price old -> new): tally_timecode 505.2 -> 479.8,
+  gamma_preamp 197.3 -> 191.2, uno_r4_power 896.9 -> 856.3, bitaxe_power 6788 -> 6250; the other ten are unchanged to the
+  price. `KICAD_AI_ROUTE_FROM_PLAN=1` alone against with the polish (wire mm/corners/crossings): gamma_preamp 248.7/11/0 ->
+  242.6/9/0, tally_timecode 405.1/24/3 -> 379.7/20/3, uno_r4_power 731.0/26/6 -> 772.1/28/5; every other sheet identical.
+  An earlier research pass saw higher prices and no placement on pmod_hv, bms_supply and piaa_power: it fed the fixture's plan and
+  nets (`tests/fixtures/ladder/*.json`) with a cached placement the grammar's plan had produced; the plans differ. With the
+  pipeline's own plan, symbols and nets the pinned re-solve of the solver's answer is feasible at the same price on all three.
 
 ## 4c. Multi-unit parts: each unit is a placeable (2026-10-14; built)
 
