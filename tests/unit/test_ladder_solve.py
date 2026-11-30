@@ -569,11 +569,8 @@ class LadderSolveTests(unittest.TestCase):
                 if rng.random() < .5:
                     box_a = tuple(coordinate() for _ in range(4))
                     box_b = tuple(coordinate() for _ in range(4))
-                    grown = (rng.randint(0, 3), rng.randint(0, 3))
-                    kind = ("overlap", grown) if rng.random() < .5 else ("overlap",)
-                    entries.append((("o", len(entries)), None,
-                                    lambda v, a=box_a, b=box_b, g=kind[1] if len(kind) > 1 else (0, 0): _overlap(v(a), v(b), g),
-                                    (box_a, box_b), kind))
+                    entries.append((("o", len(entries)), None, lambda v, a=box_a, b=box_b: _overlap(v(a), v(b)),
+                                    (box_a, box_b), ("overlap",)))
                 else:
                     horizontal = rng.random() < .5
                     segment = tuple(coordinate() for _ in range(4))
@@ -720,6 +717,31 @@ class LadderSolveTests(unittest.TestCase):
         p, symbols, nets = self.chain()
         result = legalise(p, symbols, nets)
         self.assertEqual(tip(symbols, result, "H1", "1")[1], tip(symbols, result, "A", "2")[1])
+
+    def test_a_foreign_wire_keeps_out_of_the_room_of_a_power_symbol(self):
+        # P's rail pin faces down; a bus joins two parts hung either side of it and runs under the pin. The symbol drawn
+        # there is the planner's shortest stub and the symbol with its text (5.08 + 5.72 mm), wider than its stub: the bus
+        # passes below all of it, on the grid, where the 7.62 mm reservation let it pass through the symbol.
+        a = symbol("P", extra={"3": PinGeometry((0, 2.54), (0, 1))})
+        a.geometry[O] = OrientedGeometry(a.geometry[O].pins, (-3.81, -1.27, 3.81, 2.54))
+        symbols = [symbol("X"), a, symbol("Y"), symbol("S1", True), symbol("S2", True)]
+        p = plan(symbols, [row("r1", ["X", "P", "Y"]), row("bus", [], above="r1", kind="trunk")],
+                 spans=[Data(reference="S1", from_wire="in", to_wire="bus", orientation=O),
+                        Data(reference="S2", from_wire="out", to_wire="bus", orientation=O)],
+                 pins={"P": "P.1", "X": "X.2", "Y": "Y.1"})
+        nets = [Connection("in", (("X", "2"), ("P", "1"), ("S1", "1"))),
+                Connection("out", (("P", "2"), ("Y", "1"), ("S2", "1"))),
+                Connection("GND", (("P", "3"),), style="power"), Connection("bus", (("S1", "2"), ("S2", "2")))]
+        result = legalise(p, symbols, nets)
+        x, y = tip(symbols, result, "P", "3")
+        under = [a for _net, a, b in self.segments(result.wires) if a[1] == b[1] and min(a[0], b[0]) < x < max(a[0], b[0])
+                 and a[1] > y]
+        self.assertTrue(under)
+        self.assertGreaterEqual(min(a[1] for a in under) - y, 5.08 + 5.72)
+        self.assertAlmostEqual(min(a[1] for a in under) / 1.27, round(min(a[1] for a in under) / 1.27), places=6)
+        with patch("backend.schematic.ladder_solve._TERMINAL_ROOM", False):
+            before = legalise(p, symbols, nets)
+        self.assertLess(min(a[1] for _n, a, b in self.segments(before.wires) if a[1] == b[1] and a[1] > y) - y, 5.08 + 5.72)
 
     def stack_toy(self, first="J1", second="J2"):
         symbols = [symbol("U1", True), symbol("L1", True), symbol("U2", True), symbol("L2", True),
@@ -872,10 +894,6 @@ class LadderSolveTests(unittest.TestCase):
         self.assertTrue(_overlap((0, 0, 10, 10), (5, 5, 15, 15)))
         self.assertFalse(_overlap((0, 0, 10, 10), (10, 0, 20, 10)))        # touching is allowed
         self.assertFalse(_overlap((0, 0, 10, 0), (5, -5, 6, 5)))           # a rectangle with no area is no conductor
-        # a box grown to keep a distance is live only if it had area before: a drop of no length keeps nothing away
-        self.assertTrue(_overlap((-3, -3, 13, 5), (11, 0, 12, 1), (3, 3)))
-        self.assertFalse(_overlap((-3, -3, 3, 5), (1, 0, 2, 1), (3, 3)))
-        self.assertFalse(_overlap((-3, -3, 13, 5), (13, 0, 14, 1), (3, 3)))         # exactly the distance apart: let
         self.assertTrue(_on_segment((5, 0), (0, 0), (10, 0), True))
         self.assertTrue(_on_segment((10, 0), (0, 0), (10, 0), True))       # the end counts: a short
         self.assertFalse(_on_segment((11, 0), (0, 0), (10, 0), True))

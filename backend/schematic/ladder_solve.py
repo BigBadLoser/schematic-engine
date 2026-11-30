@@ -55,6 +55,11 @@ _PARALLEL_MM = 1.27
 # its host's tip, an L where a lead, a drop and a piece of trunk were. (The same freedom for every sideways pin was tried
 # and dropped: a row's own wire then dips a step to hold its hung parts under the tips, where a person widens the row.)
 _TURN_AT_TIP = True
+# Room for a power symbol (2026-11-30): what the terminal planner draws straight out of a pin is its shortest stub
+# (``terminal_placement.choose_safe_terminal``'s first distance) and then the symbol (``POWER_SYMBOL_REACH_MM``, its value
+# text included, as wide as ``power_symbol_footprint`` says). The 7.62 mm reservation is shorter than that.
+_TERMINAL_ROOM = True
+_TERMINAL_STUB_MM = 5.08
 # A hung part may stand straight under (over) another pin of its net that faces it, off the trunk (see "hang row").
 _HANG_COLUMN = True
 _KEEP_EVERY = 16            # incumbents between copies of a clean one, to fall back on if the budget ends on a broken one
@@ -199,7 +204,7 @@ class _Checker:
             if None in a or None in b:
                 self.slow.append(index)
             elif entry[4][0] == "overlap":
-                overlap.append((index, a, b, entry[4][1] if len(entry[4]) > 1 else (0, 0)))
+                overlap.append((index, a, b))
             else:
                 point.append((index, a, b, entry[4][1]))
         triples = list(rows)
@@ -208,11 +213,9 @@ class _Checker:
         self.place = np.array([place.get(v, len(self.needed)) for v, _, _ in triples], dtype=np.int64)
         self.coefficient = np.array([c for _, c, _ in triples], dtype=np.int64)
         self.offset = np.array([o for _, _, o in triples], dtype=np.int64)
-        self.overlap_index = np.array([i for i, _, _, _ in overlap], dtype=np.int64)
-        self.overlap_a = np.array([a for _, a, _, _ in overlap], dtype=np.int64).reshape(-1, 4)
-        self.overlap_b = np.array([b for _, _, b, _ in overlap], dtype=np.int64).reshape(-1, 4)
-        # how far the first box was grown each side (x, y): it is live when it has area without that
-        self.overlap_grown = np.array([g for _, _, _, g in overlap], dtype=np.int64).reshape(-1, 2)
+        self.overlap_index = np.array([i for i, _, _ in overlap], dtype=np.int64)
+        self.overlap_a = np.array([a for _, a, _ in overlap], dtype=np.int64).reshape(-1, 4)
+        self.overlap_b = np.array([b for _, _, b in overlap], dtype=np.int64).reshape(-1, 4)
         self.point_index = np.array([i for i, _, _, _ in point], dtype=np.int64)
         self.segment = np.array([a for _, a, _, _ in point], dtype=np.int64).reshape(-1, 4)
         self.point = np.array([b[:2] for _, _, b, _ in point], dtype=np.int64).reshape(-1, 2)
@@ -226,8 +229,7 @@ class _Checker:
         if len(self.overlap_index):
             al, at, ar, ab = (v[self.overlap_a[:, k]] for k in range(4))
             bl, bt, br, bb = (v[self.overlap_b[:, k]] for k in range(4))
-            gx, gy = self.overlap_grown[:, 0], self.overlap_grown[:, 1]
-            live = (ar - al > 2 * gx) & (ab - at > 2 * gy) & (br > bl) & (bb > bt)
+            live = (ar > al) & (ab > at) & (br > bl) & (bb > bt)
             apart = (ar <= bl) | (br <= al) | (ab <= bt) | (bb <= at)
             found += self.overlap_index[live & ~apart].tolist()
         if len(self.point_index):
@@ -240,10 +242,9 @@ class _Checker:
         return [self.entries[i] for i in sorted(found)]
 
 
-def _overlap(a, b, grown=(0, 0)):
-    """Two (left, top, right, bottom) rectangles that both have area share some of it. ``grown`` is how far the first was
-    grown each side (x, y): it must have area without that."""
-    return (a[2] - a[0] > 2 * grown[0] and a[3] - a[1] > 2 * grown[1] and b[2] > b[0] and b[3] > b[1] and
+def _overlap(a, b):
+    """Two (left, top, right, bottom) rectangles that both have area share some of it."""
+    return (all(r > l and bottom > t for l, t, r, bottom in (a, b)) and
             not (a[2] <= b[0] or b[2] <= a[0] or a[3] <= b[1] or b[3] <= a[1]))
 
 
@@ -556,11 +557,8 @@ def _solve(plan, symbols, nets, gap_mm, pitch_mm, diagnose, anchors=None, learne
         return (x[ref] * _GRID + l - margin, y[ref] * _GRID + t - margin,
                 x[ref] * _GRID + r + margin, y[ref] * _GRID + b + margin)
 
-    def disjoint(a, b, name, parts, waived=None, grow=(0, 0)):
+    def disjoint(a, b, name, parts, waived=None):
         """Two rectangles (left, top, right, bottom) of linear expressions may touch but not overlap.
-
-        ``grow`` (x, y) keeps that much more between them: the first is grown by it each side once both are known to
-        have area as they are.
 
         Each pair is its own disjunction (left of, right of, above, below), enforced while both
         rectangles have area, so a joined body can be left out pair by pair and an assumption core
@@ -580,8 +578,6 @@ def _solve(plan, symbols, nets, gap_mm, pitch_mm, diagnose, anchors=None, learne
                 model.Add(expression >= 1).OnlyEnforceIf(positive)
                 model.Add(expression <= 0).OnlyEnforceIf(positive.Not())
                 live.append(positive)
-        if grow != (0, 0):
-            a = (a[0] - grow[0], a[1] - grow[1], a[2] + grow[0], a[3] + grow[1])
         separators, options = [], []
         for i, (condition, sides) in enumerate(((a[2] <= b[0], (a[2], b[0])), (b[2] <= a[0], (b[2], a[0])),
                                                 (a[3] <= b[1], (a[3], b[1])), (b[3] <= a[1], (b[3], a[1])))):
@@ -591,6 +587,15 @@ def _solve(plan, symbols, nets, gap_mm, pitch_mm, diagnose, anchors=None, learne
             options.append((chosen, *sides))
         model.AddBoolOr(separators).OnlyEnforceIf(live)
         return options
+
+    def stand_apart(a, b, name, parts):
+        """Two rectangles that always have area may touch but not overlap: the four ways to stand apart, no more."""
+        ways = []
+        for condition in (a[2] <= b[0], b[2] <= a[0], a[3] <= b[1], b[3] <= a[1]):
+            way = model.NewBoolVar(name)
+            model.Add(condition).OnlyEnforceIf(way)
+            ways.append(way)
+        model.AddBoolOr(ways).OnlyEnforceIf(group(name, parts))
 
     def full_margin(rectangle, box, across, tip_coordinates, name, parts):
         """``rectangle`` keeps off ``box`` unless it runs along one of the tips (its centre line is a tip's coordinate)."""
@@ -1209,6 +1214,8 @@ def _solve(plan, symbols, nets, gap_mm, pitch_mm, diagnose, anchors=None, learne
 
         return above(a, b) or above(b, a)
 
+    late = {"wire-spacing"}     # families written only when a placement breaks one, never for standing near
+
     def lazy(key, boxes, emit, check, kind=("overlap",)):
         """An exclusion between two things whose boxes are ``boxes`` (None: always written).
 
@@ -1385,6 +1392,7 @@ def _solve(plan, symbols, nets, gap_mm, pitch_mm, diagnose, anchors=None, learne
         drawn_wires[name] = ("trunk", wy, lo, hi, legs)
     # Reserve the full terminal exit, including its width, for every rail pin.
     # Label conductors have no power-symbol reservation.
+    from .terminal_placement import POWER_SYMBOL_REACH_MM, power_symbol_footprint
     terminal_reach = _mm(7.62)
     terminal_half_width = _mm(2.54) // 2
     for name, (net, eps) in sorted(net_map.items()):
@@ -1405,6 +1413,20 @@ def _solve(plan, symbols, nets, gap_mm, pitch_mm, diagnose, anchors=None, learne
                 start, end = (px, lo), (px, hi)
             add_wire(rectangle, {ep[0]}, name, start, end, bool(nx), stub=net.style == "power")
             if net.style == "power":
+                if ny and _TERMINAL_ROOM:
+                    # A pin that faces up or down gets its symbol straight on: the planner's shortest stub, then the
+                    # symbol with its value text, as wide as the text, each rounded up to the grid so that a wire beside it
+                    # stands on the grid. Foreign wires stay out of all of it (bodies keep to the reservation above, which
+                    # holds them further off than the symbol reaches). A wire across the stub's end, legal before, sent
+                    # the symbol round it on a dogleg.
+                    def grids(mm):
+                        return math.ceil(mm * _SCALE / _GRID - 1e-9) * _GRID
+                    half = max(terminal_half_width, grids(power_symbol_footprint(name, -1.0).half_width_mm))
+                    room = grids(_TERMINAL_STUB_MM + POWER_SYMBOL_REACH_MM)
+                    low, high = (py, py + room) if ny > 0 else (py - room, py)
+                    rectangle = (px - half, low, px + half, high)
+                # a foreign wire is its centre line here too: one on the room's edge is outside it
+                rectangle = (rectangle[0] + 1, rectangle[1] + 1, rectangle[2] - 1, rectangle[3] - 1)
                 power_rects.append((rectangle, {ep[0]}, name))
             else:
                 contacts.append(((px + nx * reach, py + ny * reach), {ep[0]}, name))
@@ -1607,13 +1629,19 @@ def _solve(plan, symbols, nets, gap_mm, pitch_mm, diagnose, anchors=None, learne
 
     # A conductor keeps a grid from the tip of a pin of another net (``_PARALLEL_MM``), all round: touching it is a short, and
     # a line a micrometre beside it, the cheapest legal place without this, is drawn as touching. The tip is a box 2
-    # micrometres wide and the conductor's centre line, grown, may touch it but not hold it.
-    tip_space = _mm(_PARALLEL_MM)
+    # micrometres wide; the conductor's centre line, grown by the grid, may touch that box but not hold it. A conductor of
+    # no length (a pin on its trunk) is a point of its net and keeps the same distance.
+    tip_space = _mm(_PARALLEL_MM) - 1
+
+    def grown_line(start, end):
+        return (start[0] - tip_space, start[1] - tip_space, end[0] + tip_space, end[1] + tip_space)
+
+    def point_box(point):
+        return (point[0] - 1, point[1] - 1, point[0] + 1, point[1] + 1)
+
     for index, (start, end, horizontal, joined, name) in enumerate(segments):
         on_net = {r for r, _ in net_map[name][1]}
-        line = (start[0], start[1] - 1, end[0], end[1] + 1) if horizontal else (start[0] - 1, start[1], end[0] + 1, end[1])
-        grow = (tip_space - 1, tip_space - 2) if horizontal else (tip_space - 2, tip_space - 1)
-        grown = (line[0] - grow[0], line[1] - grow[1], line[2] + grow[0], line[3] + grow[1])
+        line = grown_line(start, end)
         for ref in refs:
             for number in sorted(geoms[ref].pins):
                 ep = (ref, number)
@@ -1621,13 +1649,10 @@ def _solve(plan, symbols, nets, gap_mm, pitch_mm, diagnose, anchors=None, learne
                     if ref not in joined and (wire_rects[index][3] or ref not in on_net) and inside_clearance(ref, number):
                         implied["wire-pin"] += 1    # 'wire-body' keeps the conductor a gap from this body, which holds the tip
                         continue
-                    px, py = pin_point(ep)
-                    box = (px - 1, py - 1, px + 1, py + 1)
-                    lazy(("wire-pin", index, ep), (grown, box),
-                         lambda ep=ep, r=line, o=box, g=grow, n=name, j=joined, ref=ref:
-                             disjoint(r, o, f"wire-pin:{n}", [ref, *j], grow=g),
-                         lambda v, r=grown, o=box, g=grow: _overlap(v(r), v(o), g),
-                         ("overlap", grow))
+                    box = point_box(pin_point(ep))
+                    lazy(("wire-pin", index, ep), (line, box),
+                         lambda r=line, o=box, n=name, j=joined, ref=ref: stand_apart(r, o, f"wire-pin:{n}", [ref, *j]),
+                         lambda v, r=line, o=box: _overlap(v(r), v(o)))
     # Only an interior crossing of both conductors is permitted. A foreign
     # endpoint on any conductor is a short, including collinear overlap.
     # Every bus end is already one of its drop feet. Pin tips are checked above;
@@ -1639,34 +1664,27 @@ def _solve(plan, symbols, nets, gap_mm, pitch_mm, diagnose, anchors=None, learne
         if key in seen_contacts:
             continue
         seen_contacts.add(key)
-        box = (point[0] - 1, point[1] - 1, point[0] + 1, point[1] + 1)
+        box = point_box(point)
         for index, (b_start, b_end, horizontal, joined_b, net_b) in enumerate(segments):
             if net_a != net_b and net_map[net_b][0].style != "power":
                 # ...and stays a grid off it, like a pin's tip: an end a micrometre short of a foreign line is drawn on it.
-                line = ((b_start[0], b_start[1] - 1, b_end[0], b_end[1] + 1) if horizontal else
-                        (b_start[0] - 1, b_start[1], b_end[0] + 1, b_end[1]))
-                grow = (tip_space - 1, tip_space - 2) if horizontal else (tip_space - 2, tip_space - 1)
-                grown = (line[0] - grow[0], line[1] - grow[1], line[2] + grow[0], line[3] + grow[1])
-                lazy(("wire-end", number, index), (grown, box),
-                     lambda r=line, o=box, g=grow, a=net_a, b=net_b, j=joined_a | joined_b:
-                         disjoint(r, o, f"wire-end:{a}/{b}", j, grow=g),
-                     lambda v, r=grown, o=box, g=grow: _overlap(v(r), v(o), g),
-                     ("overlap", grow))
+                line = grown_line(b_start, b_end)
+                lazy(("wire-end", number, index), (line, box),
+                     lambda r=line, o=box, a=net_a, b=net_b, j=joined_a | joined_b: stand_apart(r, o, f"wire-end:{a}/{b}", j),
+                     lambda v, r=line, o=box: _overlap(v(r), v(o)))
     # Two conductors of different nets that run the same way keep a grid between their lines, side by side and end to end
     # (``_PARALLEL_MM``). Without it the cheapest legal place for a second net's run is a micrometre beside the first's:
-    # drawn, the two are one line. A rail pin's reservation is as wide as two grids already.
-    spacing = _mm(_PARALLEL_MM) - 2        # between the edges of two lines 2 micrometres thick
+    # drawn, the two are one line. A rail pin's reservation is as wide as two grids already. These are written only when
+    # a placement breaks one (``late``): few ever do, and written for every pair that stands near they were a quarter of
+    # the model and cost the search its budget.
     for (i, a), (j, b) in combinations(enumerate(segments), 2):
         if (a[4] == b[4] or a[2] != b[2] or wire_rects[i][3] or wire_rects[j][3] or
                 net_map[a[4]][0].style == "power" or net_map[b[4]][0].style == "power"):
             continue
-        first, second = wire_rects[i][0], wire_rects[j][0]
-        grown = (first[0] - spacing, first[1] - spacing, first[2] + spacing, first[3] + spacing)
-        lazy(("wire-spacing", i, j), (grown, second),
-             lambda r=first, o=second, na=a[4], nb=b[4], parts=a[3] | b[3]:
-                 disjoint(r, o, f"wire spacing:{na}/{nb}", parts, grow=(spacing, spacing)),
-             lambda v, g=grown, o=second: _overlap(v(g), v(o), (spacing, spacing)),
-             ("overlap", (spacing, spacing)))
+        first, second = grown_line(a[0], a[1]), (b[0][0] - 1, b[0][1] - 1, b[1][0] + 1, b[1][1] + 1)
+        lazy(("wire-spacing", i, j), (first, second),
+             lambda r=first, o=second, na=a[4], nb=b[4], parts=a[3] | b[3]: stand_apart(r, o, f"wire spacing:{na}/{nb}", parts),
+             lambda v, r=first, o=second: _overlap(v(r), v(o)))
     # Crossings are soft: a pair is reified into the objective once its segments stand close together in the
     # first placement found or, afterwards, when a solution crosses it. A term added after the objective has
     # been fixed must be zero, for the fixed value was already the minimum over every pair.
@@ -2120,7 +2138,7 @@ def _solve(plan, symbols, nets, gap_mm, pitch_mm, diagnose, anchors=None, learne
         moving this way, and every round costs a presolve."""
         value = evaluator(Solution(solution))
         keys = {entry[0] for entry in broken}
-        keys.update(entry[0] for entry in deferred if _close(value, *entry[3]))
+        keys.update(entry[0] for entry in deferred if entry[0][0] not in late and _close(value, *entry[3]))
         rest = []
         for entry in deferred:
             if entry[0] in keys:
@@ -2142,7 +2160,7 @@ def _solve(plan, symbols, nets, gap_mm, pitch_mm, diagnose, anchors=None, learne
         """Write the exclusions between things that stand close together in this placement; defer the rest."""
         value = evaluator(values)
         for key, boxes, emit, check, kind in candidates:
-            if _close(value, *boxes):
+            if key[0] not in late and _close(value, *boxes):
                 emit()
                 emitted.add(key)
             else:

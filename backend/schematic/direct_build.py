@@ -202,7 +202,8 @@ def _route(workflow: Any, root: Path, schematic_file: Path, intent: SchematicInt
                 raise
             schematic_file.write_bytes(saved)
             workflow._planned_keep_clear.append(
-                {"point": [float(found.group(2)), float(found.group(3))], "label": found.group(1)})
+                {"point": [float(found.group(2)), float(found.group(3))], "label": found.group(1),
+                 "reason": str(error)[-400:]})        # what turned the terminal's candidates away, for the record
     raise AssertionError("unreachable")
 
 
