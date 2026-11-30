@@ -5,13 +5,13 @@
  },
  "corpus_bms_supply": {
   "built": true,
-  "corners": 9,
-  "crossings": 0,
-  "field_collisions": 4,
+  "corners": 10,
+  "crossings": 1,
+  "field_collisions": 6,
   "netlist": "PASS",
   "shorts": 0,
   "throughs": 0,
-  "wire_mm": 231.14
+  "wire_mm": 226.06
  },
  "corpus_gamma_preamp": {
   "built": true,
@@ -21,17 +21,17 @@
   "netlist": "PASS",
   "shorts": 0,
   "throughs": 0,
-  "wire_mm": 292.1
+  "wire_mm": 290.83
  },
  "corpus_gamma_sipm": {
   "built": true,
-  "corners": 11,
+  "corners": 12,
   "crossings": 1,
-  "field_collisions": 0,
+  "field_collisions": 1,
   "netlist": "PASS",
   "shorts": 0,
   "throughs": 0,
-  "wire_mm": 360.68
+  "wire_mm": 344.17
  },
  "corpus_piaa_power": {
   "built": true,
@@ -45,23 +45,23 @@
  },
  "corpus_pico_hbridge": {
   "built": true,
-  "corners": 6,
+  "corners": 9,
   "crossings": 1,
   "field_collisions": 0,
   "netlist": "PASS",
   "shorts": 0,
   "throughs": 0,
-  "wire_mm": 313.69
+  "wire_mm": 316.23
  },
  "corpus_pmod_hv": {
   "built": true,
   "corners": 10,
-  "crossings": 2,
+  "crossings": 1,
   "field_collisions": 0,
   "netlist": "PASS",
   "shorts": 0,
   "throughs": 0,
-  "wire_mm": 226.06
+  "wire_mm": 208.28
  },
  "corpus_tally_power": {
   "built": true,
@@ -75,23 +75,23 @@
  },
  "corpus_tally_timecode": {
   "built": true,
-  "corners": 19,
+  "corners": 16,
   "crossings": 4,
-  "field_collisions": 0,
+  "field_collisions": 3,
   "netlist": "PASS",
   "shorts": 0,
   "throughs": 0,
-  "wire_mm": 370.84
+  "wire_mm": 372.11
  },
  "corpus_uno_r4_power": {
   "built": true,
-  "corners": 30,
-  "crossings": 7,
+  "corners": 29,
+  "crossings": 8,
   "field_collisions": 1,
   "netlist": "PASS",
   "shorts": 0,
   "throughs": 0,
-  "wire_mm": 716.28
+  "wire_mm": 725.17
  },
  "demo_ampac": {
   "built": true,
@@ -101,7 +101,7 @@
   "netlist": "PASS",
   "shorts": 0,
   "throughs": 0,
-  "wire_mm": 306.07
+  "wire_mm": 297.18
  },
  "demo_buck": {
   "built": true,
@@ -115,17 +115,17 @@
  },
  "demo_lm317": {
   "built": true,
-  "corners": 11,
+  "corners": 8,
   "crossings": 0,
   "field_collisions": 0,
   "netlist": "PASS",
   "shorts": 0,
   "throughs": 0,
-  "wire_mm": 208.28
+  "wire_mm": 205.74
  },
  "demo_opamp": {
   "built": true,
-  "corners": 6,
+  "corners": 5,
   "crossings": 0,
   "field_collisions": 0,
   "netlist": "PASS",
