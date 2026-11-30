@@ -147,6 +147,7 @@ class DirectWorkflow:
         "sch_normalize_text_sizes",
         "sch_place_fields",
         "sch_set_sheet_size",
+        "sch_fit_to_page",
     }
     REQUIRED_QA_TOOLS = {
         "sch_get_symbols",

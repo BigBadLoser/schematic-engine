@@ -5831,6 +5831,27 @@ def build_extended_server(profile: str = "schematic_authoring"):
         return json.dumps({"mirrored": {str(ref): str(axis) for ref, axis in mirrors.items()}}, sort_keys=True)
 
     @server.tool()
+    def sch_fit_to_page() -> str:
+        """Move the whole drawing, rigidly and on the grid, to the middle of the area inside the frame and clear of the title block.
+
+        The extent counts everything drawn: symbols, pins, wires, junctions, power symbols, fields, net names and block
+        captions. If it does not fit the paper, the smallest standard paper that holds it is taken (``backend.schematic.page_fit``).
+        """
+        from kicad_mcp.tools import schematic as schematic_tools
+
+        from backend.schematic.page_fit import apply_fit
+
+        outcome: dict[str, object] = {}
+
+        def mutator(content: str) -> str:
+            fitted, plan = apply_fit(content)
+            outcome["plan"] = plan.as_dict() if plan is not None else None
+            return fitted
+
+        schematic_tools._transactional_write_to_schematic(mutator)
+        return json.dumps(outcome, sort_keys=True)
+
+    @server.tool()
     def sch_move_unit(reference: str, x_mm: float, y_mm: float, snap_to_grid: bool = True) -> str:
         """Move one placed instance by its placeable name: ``U5:2`` is unit 2 of ``U5`` (a plain reference is its first instance).
 
@@ -6195,6 +6216,7 @@ def build_extended_server(profile: str = "schematic_authoring"):
         allowed.add("sch_attach_power_flags")
         allowed.add("sch_symbol_geometry")
         allowed.add("sch_set_symbol_mirror")
+        allowed.add("sch_fit_to_page")
         allowed.add("sch_place_fields")
         allowed.add("sch_move_relative")
         allowed.add("sch_move_block_relative")

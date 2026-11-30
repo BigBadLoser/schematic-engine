@@ -90,14 +90,14 @@ class DirectBuildTests(unittest.TestCase):
         self._build()
         data = json.loads((self.root / "timing.json").read_text(encoding="utf-8"))
         self.assertEqual(
-            [p for p in data["stages"] if "/" not in p], ["checks", "create", "fields", "place", "terminals_and_routes"],
+            [p for p in data["stages"] if "/" not in p], ["checks", "create", "fields", "fit_page", "place", "terminals_and_routes"],
         )
         self.assertEqual(
             self.calls[:4], ["_apply_layout_policy", "_rebuild_at_mcp_placements", "_apply_no_connects", "_route_semantic_nets"],
         )
         self.assertEqual(self.calls[4], "_place_fields")
         record = json.loads((self.root / "direct-build.json").read_text(encoding="utf-8"))
-        self.assertEqual(record["stages"], ["create", "place", "terminals_and_routes", "fields", "checks"])
+        self.assertEqual(record["stages"], ["create", "place", "terminals_and_routes", "fields", "fit_page", "checks"])
         self.assertEqual(record["checks"]["netlist_verification"], "PASS")
         self.assertEqual(record["placement"]["R1"], {"position": [15.0, 5.0], "rotation": 180, "mirror": "x"})
         self.assertEqual(record["placement_ignored"], ["#FLG9"])
