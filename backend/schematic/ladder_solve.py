@@ -51,6 +51,12 @@ _SHORT_MM = 300.0
 # which two lines read as two, and the pitch the closest pins of ordinary symbols stand at, so a wire along each of two
 # neighbouring pins is always legal).
 _PARALLEL_MM = 1.27
+# A feedback part's wire may turn at a pin's tip (2026-11-30): its return drops straight from its own tip, or lands on
+# its host's tip, an L where a lead, a drop and a piece of trunk were. (The same freedom for every sideways pin was tried
+# and dropped: a row's own wire then dips a step to hold its hung parts under the tips, where a person widens the row.)
+_TURN_AT_TIP = True
+# A hung part may stand straight under (over) another pin of its net that faces it, off the trunk (see "hang row").
+_HANG_COLUMN = True
 _KEEP_EVERY = 16            # incumbents between copies of a clean one, to fall back on if the budget ends on a broken one
 _WIRE_SHARE = 0.4           # of the budget, the first search, without the crossings, which the weighted one continues
 _MONOTONE = False           # the weighted stage starts from the previous placement completed, and may not end above it (no gain: see 4b)
@@ -494,6 +500,14 @@ def _solve(plan, symbols, nets, gap_mm, pitch_mm, diagnose, anchors=None, learne
     def require(condition, name, parts):
         model.Add(condition).OnlyEnforceIf(group(name, parts))
 
+    def either(first, second, name, parts):
+        """One of two conditions holds (a choice the search makes); returns the literal that is true for the first."""
+        chosen = model.NewBoolVar(f"{name}:either")
+        present = group(name, parts)
+        model.Add(first).OnlyEnforceIf([present, chosen])
+        model.Add(second).OnlyEnforceIf([present, chosen.Not()])
+        return chosen
+
     def pin(endpoint):
         ref, number = endpoint
         if ref not in geoms or number not in geoms[ref].pins:
@@ -752,6 +766,7 @@ def _solve(plan, symbols, nets, gap_mm, pitch_mm, diagnose, anchors=None, learne
         return wire_y[name]
 
     hang_distances = defaultdict(list)
+    hung_parts = {hang.reference for hang in plan.hangs}
     alignment = []
     between = defaultdict(list)
     free_nets += sorted(hung_free.items())
@@ -811,7 +826,28 @@ def _solve(plan, symbols, nets, gap_mm, pitch_mm, diagnose, anchors=None, learne
                 alignment.append(absolute(px - pin(vertical[0])[0], f"column tie:{ref}"))
             if len(horizontal) == 1:
                 alignment.append(absolute(wy - pin(horizontal[0])[1], f"row tie:{ref}"))
-        require(py == wy, "hang row", [ref, ep[0]])
+        # The tip lands on the trunk, or (2026-11-30) stands straight under (over) the tip of another pin of the net that
+        # faces it, on that pin's own drop: the trunk may then lie at the feeders' tips, where it is one straight line, and
+        # the hung part keeps its distance from the tip above it by a piece of that pin's column, not by pushing the whole
+        # trunk a step down (a transistor's emitter resistor under the emitter; a capacitor under the part it ends).
+        direction = 1 if hang.side == "below" else -1 if hang.side == "above" else 0
+        columns = [q for q in net_map[hang.wire][1]
+                   if direction and _HANG_COLUMN and q[0] != ref and q[0] not in hung_parts
+                   and direction * geoms[q[0]].pins[q[1]].normal[1] > .5]
+        if not columns:
+            require(py == wy, "hang row", [ref, ep[0]])
+        else:
+            present = group("hang row", [ref, ep[0]])
+            on_trunk = model.NewBoolVar(f"hang on trunk:{ref}")
+            model.Add(py == wy).OnlyEnforceIf(on_trunk)
+            options = [on_trunk]
+            for q in columns:
+                under = model.NewBoolVar(f"hang under:{ref}:{q}")
+                model.Add(px == pin(q)[0]).OnlyEnforceIf(under)
+                model.Add(direction * (py - wy) >= 0).OnlyEnforceIf(under)
+                model.Add(direction * (wy - pin(q)[1]) >= 0).OnlyEnforceIf(under)
+                options.append(under)
+            model.AddBoolOr(options).OnlyEnforceIf(present)
         if len(geoms[ref].pins) == 1 and hang.side in ("below", "above") and abs(normal[0]) > .5 and abs(normal[1]) < .5:
             # A tap (a one-pin part) on a sideways host pin: the net is that one wire, which the router draws from the pin
             # along its row. A tap whose tip is off that row stands clear of it (a grid each side), not across the corridor.
@@ -1285,13 +1321,19 @@ def _solve(plan, symbols, nets, gap_mm, pitch_mm, diagnose, anchors=None, learne
                 elif len(fixed) == 1:
                     host = fixed[0]
                     direction = round(geoms[host[0]].pins[host[1]].normal[0])
-                    if direction:
+                    if direction and _TURN_AT_TIP:
+                        # at the host's tip (the return is an L that turns there), or a gap beyond it
+                        either(jx == pin(host)[0], direction * (jx - pin(host)[0]) >= gap,
+                               "feedback junction", [ep[0], host[0]])
+                    elif direction:
                         require(direction * (jx - pin(host)[0]) >= gap,
                                 "feedback junction", [ep[0], host[0]])
                 direction = round(geoms[ep[0]].pins[ep[1]].normal[0])
                 if direction:
                     require(direction * (jx - px) >= 0, "feedback lead", [ep[0]])
-                    if (ep[0], name) in feedback_inputs:
+                    if (ep[0], name) in feedback_inputs and _TURN_AT_TIP:
+                        either(jx == px, jx == px + direction * gap, "feedback return", [ep[0]])
+                    elif (ep[0], name) in feedback_inputs:
                         require(jx == px + direction * gap, "feedback return", [ep[0]])
                         for host in fixed:
                             geometry = geoms[host[0]]
@@ -1467,10 +1509,43 @@ def _solve(plan, symbols, nets, gap_mm, pitch_mm, diagnose, anchors=None, learne
                     # a conductor is its centre line: the gap is measured from that, not from the edge of the 2 micrometres it
                     # is drawn with, which stood every wire beside a body a micrometre off the grid (a reservation has width)
                     margin, shortened = (gap if stub else gap - 1), rectangle
-                lazy(("wire-body", index, ref), (shortened, body_rect(ref, margin)),
-                     lambda r=shortened, j=joined, n=name, ref=ref, m=margin:
-                         disjoint(r, body_rect(ref, m), f"wire-body:{n}", [ref, *j]),
-                     lambda v, r=shortened, ref=ref, m=margin: _overlap(v(r), v(body_rect(ref, m))))
+                if shortened is not rectangle and _TURN_AT_TIP:
+                    # ...and a conductor that passes over (or ends at) one of the part's tips on the net is joined to the
+                    # part there, as the checker has it: it keeps no margin, only out of the body itself (its edge is let,
+                    # which is where the tips of a symbol whose box ends at them are). An L that turns at a pin's tip is
+                    # such a wire.
+                    horizontal = segments[index][2]
+                    tips = [pin(ep) for ep in net_map[name][1] if ep[0] == ref]
+
+                    def at_tip(r=rectangle, horizontal=horizontal, tips=tips, n=name):
+                        touching = model.NewBoolVar(f"wire-body:{n}:at tip")
+                        options = []
+                        for k, tip in enumerate(tips):
+                            option = model.NewBoolVar(f"wire-body:{n}:at tip:{k}")
+                            if horizontal:
+                                conditions = (r[1] + 1 == tip[1], r[0] <= tip[0], tip[0] <= r[2])
+                            else:
+                                conditions = (r[0] + 1 == tip[0], r[1] <= tip[1], tip[1] <= r[3])
+                            for condition in conditions:
+                                model.Add(condition).OnlyEnforceIf(option)
+                            options.append(option)
+                        model.AddBoolOr(options).OnlyEnforceIf(touching)
+                        return touching
+
+                    lazy(("wire-body", index, ref), (shortened, body_rect(ref, margin)),
+                         lambda r=shortened, j=joined, n=name, ref=ref, m=margin, at_tip=at_tip:
+                             disjoint(r, body_rect(ref, m), f"wire-body:{n}", [ref, *j], waived=at_tip()),
+                         lambda v, r=shortened, ref=ref, m=margin: _overlap(v(r), v(body_rect(ref, m))))
+                    for piece, offsets in enumerate(joined_pieces(ref, name)):
+                        lazy(("wire-own", index, ref, piece), (rectangle, piece_rect(ref, offsets)),
+                             lambda r=rectangle, n=name, ref=ref, o=offsets, piece=piece, j=joined:
+                                 disjoint(r, piece_rect(ref, o), f"wire-body:{n}:{piece}", [ref, *j]),
+                             lambda v, r=rectangle, ref=ref, o=offsets: _overlap(v(r), v(piece_rect(ref, o))))
+                else:
+                    lazy(("wire-body", index, ref), (shortened, body_rect(ref, margin)),
+                         lambda r=shortened, j=joined, n=name, ref=ref, m=margin:
+                             disjoint(r, body_rect(ref, m), f"wire-body:{n}", [ref, *j]),
+                         lambda v, r=shortened, ref=ref, m=margin: _overlap(v(r), v(body_rect(ref, m))))
                 if shortened is not rectangle and _FULL_MARGIN:
                     # ...but the checker lets a route end at a part's tip only where it passes over one of that part's
                     # pins on the net; elsewhere it keeps the margin all along, ends included.
@@ -2218,6 +2293,7 @@ def _solve(plan, symbols, nets, gap_mm, pitch_mm, diagnose, anchors=None, learne
             for ep, tip_x, tip_y, foot, lead in legs:
                 tx, ty, fx = value(tip_x), value(tip_y), value(foot)
                 dropped = abs(ty - level) > 1e-6
+                lead = lead and abs(fx - tx) > 1e-6          # a wire that turns at the tip has no lead
                 if lead:
                     points = [(tx, ty), (fx, ty)] + ([(fx, level)] if dropped else [])
                 elif dropped:
