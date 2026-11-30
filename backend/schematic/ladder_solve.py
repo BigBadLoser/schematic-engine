@@ -66,6 +66,12 @@ _TERMINAL_ROOM = False
 _TERMINAL_STUB_MM = 5.08
 # A hung part may stand straight under (over) another pin of its net that faces it, off the trunk (see "hang row").
 _HANG_COLUMN = True
+# A part hung above or below a wire of free height may tap it by a leg (2026-11-30): where the net joins two or more pins that
+# are not hung parts', the trunk runs at the height of the tip of one of them (the row two pins in line stand on), and the hung
+# part's tip lies beyond it on its side; the drop from that tip to the trunk is an ordinary leg of the net (priced as wire,
+# kept off bodies, foreign tips and other nets' wires like every other). Before, the hung part's tip set the trunk's height.
+# Off: tally_timecode and the gammas gain, but uno_r4_power, demo_ampac, demo_lm317 and gamma_sipm lose (see 4b's experiment log).
+_HANG_TAP = False
 _KEEP_EVERY = 16            # incumbents between copies of a clean one, to fall back on if the budget ends on a broken one
 _WIRE_SHARE = 0.4           # of the budget, the first search, without the crossings, which the weighted one continues
 _MONOTONE = False           # the weighted stage starts from the previous placement completed, and may not end above it (no gain: see 4b)
@@ -843,13 +849,28 @@ def _solve(plan, symbols, nets, gap_mm, pitch_mm, diagnose, anchors=None, learne
         columns = [q for q in net_map[hang.wire][1]
                    if direction and _HANG_COLUMN and q[0] != ref and q[0] not in hung_parts
                    and direction * geoms[q[0]].pins[q[1]].normal[1] > .5]
-        if not columns:
+        # Or (2026-11-30) the trunk, where its height is free, runs at the tip of another pin of the net that is not a hung
+        # part's, and the hung part taps it: its tip beyond the trunk on its side, its drop (written with the net's legs) the
+        # tap's leg. The trunk then runs on the row of two pins in line, not at the tip of whatever part is hung from it.
+        taps = [q for q in net_map[hang.wire][1]
+                if direction and _HANG_TAP and (hang.wire in free_trunks or hang.wire in hung_free)
+                and q[0] != ref and q[0] not in hung_parts]
+        if len(taps) < 2:
+            taps = []           # one pin and its hung parts: no line through pins for the trunk to keep to
+        if not columns and not taps:
             require(py == wy, "hang row", [ref, ep[0]])
         else:
             present = group("hang row", [ref, ep[0]])
             on_trunk = model.NewBoolVar(f"hang on trunk:{ref}")
             model.Add(py == wy).OnlyEnforceIf(on_trunk)
             options = [on_trunk]
+            for q in taps:
+                tap = model.NewBoolVar(f"hang tap:{ref}:{q}")
+                model.Add(wy == pin(q)[1]).OnlyEnforceIf(tap)
+                model.Add(direction * (py - wy) >= 0).OnlyEnforceIf(tap)
+                options.append(tap)
+            if taps:
+                alignment.append(direction * (py - wy))     # on a tie, the tip on the trunk (a leg of no length)
             for q in columns:
                 under = model.NewBoolVar(f"hang under:{ref}:{q}")
                 model.Add(px == pin(q)[0]).OnlyEnforceIf(under)
@@ -866,7 +887,8 @@ def _solve(plan, symbols, nets, gap_mm, pitch_mm, diagnose, anchors=None, learne
             model.Add(py == host_y).OnlyEnforceIf(level)
             model.Add(py != host_y).OnlyEnforceIf(level.Not())
             disjoint(rect(ref), (left, host_y - _GRID, right, host_y + _GRID), "hang corridor", [ref, ep[0]], waived=level)
-        hang_links.append((ref, _mm(geoms[ref].pins[candidates[0][1]].point[1]), wy))
+        if not taps:            # with a tap the part no longer stands at a fixed height from its wire (see ``prunable``)
+            hang_links.append((ref, _mm(geoms[ref].pins[candidates[0][1]].point[1]), wy))
         l, t, r, b = rect(ref)
         if hang.side in ("below", "above"):
             pass        # the signal pin's direction, checked above, puts the part on its side of the wire

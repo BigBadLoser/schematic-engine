@@ -59,7 +59,8 @@ class LadderSolveTests(unittest.TestCase):
 
     def test_chain_hangs_on_wire_in_rank_order(self):
         p, symbols, nets = self.chain()
-        result = legalise(p, symbols, nets)
+        with patch("backend.schematic.ladder_solve._HANG_TAP", False):      # the tips on the wire itself (no tap legs)
+            result = legalise(p, symbols, nets)
         ax, ay = tip(symbols, result, "A", "2")
         bx, by = tip(symbols, result, "B", "1")
         h1x, h1y = tip(symbols, result, "H1", "1")
@@ -695,21 +696,78 @@ class LadderSolveTests(unittest.TestCase):
                  pins={"A": "A.2", "B": "B.1", "C": "C.1"})
         nets = [Connection("ab", (("A", "2"), ("B", "1"))), Connection("bc", (("B", "2"), ("C", "1"))),
                 Connection("tail", (("A", "3"), ("B", "3"), ("C", "3"), ("H", "1")))]
-        result = legalise(p, symbols, nets)
+        with patch("backend.schematic.ladder_solve._HANG_TAP", False):     # the column rule alone (a tap includes it)
+            result = legalise(p, symbols, nets)
         a, b, c, h = (tip(symbols, result, ref, number) for ref, number in nets[2].pins)
         self.assertEqual((a[1], b[1]), (b[1], c[1]))
         self.assertIn(h[0], (a[0], b[0], c[0]))
         self.assertAlmostEqual(h[1] - a[1], 2.54)
         self.assertAlmostEqual(self.drawn_length(result.wires["tail"]), c[0] - a[0] + 2.54, places=6)
         self.assertEqual(sum(r.bends for r in result.wires["tail"]), 0)
-        with patch("backend.schematic.ladder_solve._HANG_COLUMN", False):
+        with patch("backend.schematic.ladder_solve._HANG_COLUMN", False), \
+                patch("backend.schematic.ladder_solve._HANG_TAP", False):
             before = legalise(p, symbols, nets)
         self.assertGreater(self.drawn_length(before.wires["tail"]), self.drawn_length(result.wires["tail"]))
+        with patch("backend.schematic.ladder_solve._HANG_TAP", True):
+            tapped = legalise(p, symbols, nets)         # a tap: the same straight trunk at the tips, H anywhere along it
+        a, b, c, h = (tip(symbols, tapped, ref, number) for ref, number in nets[2].pins)
+        self.assertEqual((a[1], b[1]), (b[1], c[1]))
+        self.assertLessEqual(self.drawn_length(tapped.wires["tail"]), self.drawn_length(result.wires["tail"]) + 1e-6)
+        self.assertEqual(sum(r.bends for r in tapped.wires["tail"]), 0)
 
     def test_a_hung_part_with_no_pin_facing_it_stays_on_its_trunk(self):
         p, symbols, nets = self.chain()
-        result = legalise(p, symbols, nets)
+        with patch("backend.schematic.ladder_solve._HANG_TAP", False):
+            result = legalise(p, symbols, nets)
         self.assertEqual(tip(symbols, result, "H1", "1")[1], tip(symbols, result, "A", "2")[1])
+
+    def test_hung_parts_tap_the_row_by_legs_and_the_legs_are_drawn_and_priced(self):
+        # Two parts hung below the wire of a sideways pin (a trunk of free height). A tap leg lets them stand under the row,
+        # the row as short as its two pins allow, where a tip on the wire held the pins apart by both hung bodies. The legs are wires: drawn, counted in the length,
+        # straight down from the wire to the tips (a T, no corner), and the tips never above the wire.
+        p, symbols, nets = self.chain()
+        with patch("backend.schematic.ladder_solve._HANG_TAP", True):       # off by default: see the constant
+            result = legalise(p, symbols, nets)
+        (ax, ay), (bx, by) = tip(symbols, result, "A", "2"), tip(symbols, result, "B", "1")
+        self.assertEqual(ay, by)
+        self.assertTrue(any(tip(symbols, result, ref, "1")[1] > ay + 1e-9 for ref in ("H1", "H2")))     # tapped
+        for ref in ("H1", "H2"):
+            hx, hy = tip(symbols, result, ref, "1")
+            self.assertGreaterEqual(hy, ay - 1e-9)
+            self.assertTrue(ax - 1e-9 <= hx <= bx + 1e-9)
+            if hy > ay + 1e-9:
+                near = lambda point: abs(point[0] - hx) < 1e-6 and abs(point[1] - hy) < 1e-6
+                leg = [r for r in result.wires["signal"] if near(r.points[0]) or near(r.points[-1])]
+                self.assertEqual(len(leg), 1, ref)
+                self.assertTrue(all(abs(point[0] - hx) < 1e-6 for point in leg[0].points), leg)
+                self.assertAlmostEqual(leg[0].length, hy - ay, places=6)
+        self.assertEqual(sum(r.bends for r in result.wires["signal"]), 0)
+        total = self.drawn_length(result.wires["signal"])
+        self.assertAlmostEqual(total, sum(r.length for r in result.wires["signal"]), places=6)
+        with patch("backend.schematic.ladder_solve._HANG_TAP", False):
+            before = legalise(p, symbols, nets)
+        self.assertLessEqual(total, self.drawn_length(before.wires["signal"]) + 1e-6)
+
+    def test_the_trunk_runs_on_the_row_of_two_pins_in_line_and_a_part_hung_above_taps_it(self):
+        # A and B face each other on one row; a one-pin part (a test point) is hung above their wire from A's sideways pin.
+        # The wire is one straight line between the two pins on their row, with a leg up to the test point where its tip
+        # is off the row: no corner, and the length of the line plus the leg.
+        tp = PlacedSymbol("TP", (100, 100), O, {O: OrientedGeometry({"1": PinGeometry((0, 2.54), (0, 1))},
+                                                                      (-1.27, -1.27, 1.27, 2.54))})
+        symbols = [symbol("A"), symbol("B"), tp]
+        p = plan(symbols, [row("main", ["A", "B"])],
+                 hangs=[Data(reference="TP", wire="sig", host="A.2", side="above", orientation=O, rank=0)],
+                 pins={"A": "A.2", "B": "B.1"})
+        nets = [Connection("sig", (("A", "2"), ("B", "1"), ("TP", "1")))]
+        with patch("backend.schematic.ladder_solve._HANG_TAP", True):
+            result = legalise(p, symbols, nets)
+        (ax, ay), (bx, by), (tx, ty) = (tip(symbols, result, r, n) for r, n in (("A", "2"), ("B", "1"), ("TP", "1")))
+        self.assertEqual(ay, by)
+        self.assertLessEqual(ty, ay + 1e-9)
+        self.assertEqual(sum(r.bends for r in result.wires["sig"]), 0)
+        self.assertAlmostEqual(self.drawn_length(result.wires["sig"]), (bx - ax) + (ay - ty), places=6)
+        trunk = [r for r in result.wires["sig"] if r.points[0][1] == r.points[-1][1] and r.points[0][0] != r.points[-1][0]]
+        self.assertTrue(all(abs(r.points[0][1] - ay) < 1e-9 for r in trunk), trunk)
 
     def test_a_foreign_wire_keeps_out_of_the_room_of_a_power_symbol(self):
         # P's rail pin faces down; a bus joins two parts hung either side of it and runs under the pin. The symbol drawn
@@ -815,7 +873,8 @@ class LadderSolveTests(unittest.TestCase):
         trunk = next(r for r in result.wires["signal"] if not r.pins)
         ax, ay = tip(symbols, result, "A", "2")
         bx, by = tip(symbols, result, "B", "1")
-        self.assertEqual(trunk.points, ((ax, ay), (bx, by)))                 # along the row, tip to tip
+        self.assertEqual([tuple(round(v, 6) for v in point) for point in trunk.points],
+                         [(round(ax, 6), round(ay, 6)), (round(bx, 6), round(by, 6))])      # along the row, tip to tip
         drops = [r for r in result.wires["signal"] if r.pins]
         self.assertEqual(sum(r.length for r in result.wires["signal"]) - trunk.length, sum(r.length for r in drops))
         again = ladder_fixture.wires_from_json({"wires": ladder_fixture.wires_to_json(result.wires)})
