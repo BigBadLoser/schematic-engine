@@ -637,6 +637,36 @@ In the harness, `KICAD_AI_LADDER_PLACEMENT=<file or folder>` takes positions fro
   An earlier research pass saw higher prices and no placement on pmod_hv, bms_supply and piaa_power: it fed the fixture's plan and
   nets (`tests/fixtures/ladder/*.json`) with a cached placement the grammar's plan had produced; the plans differ. With the
   pipeline's own plan, symbols and nets the pinned re-solve of the solver's answer is feasible at the same price on all three.
+- **2026-12-01, terminal room and tip spacing inside the polish: infeasible with the parts held, nothing changes (default unchanged).**
+  Aim: the planner's power symbols stand straight (router-follows-plan, problems C and E) if the wire polish also keeps foreign
+  wires out of each rail pin's symbol room (`_TERMINAL_ROOM`, 11.43 mm for a pin facing up or down) and a grid from foreign pin
+  tips (`_TIP_SPACING`). `ladder_wires.polish` now tries rule sets (`KICAD_AI_POLISH_RULES`, ";"-separated, default "hang" = as
+  before; "hang;tip;room;room+tip" tries all) in the pinned re-solve, each with the switches on for that call only, and takes the
+  cheapest answer by *price + `ROOM_MM` (15 mm) per rail pin whose room a foreign planned wire crosses* (`room_violations`,
+  counted on the solver's own wires with the room geometry of `_TERMINAL_ROOM`), old wires and new alike, so a wire moved out of
+  a symbol's way at a small length cost is taken (a violated room costs what the planner's dog-leg would: a jog of one pitch
+  out and back, 7.62 x 2, with its two corners) and the old ones stay when the room cannot be had. The faults test (through,
+  short, crossings not up) and "no part moved" are unchanged. Rules that add constraints may be infeasible with the parts held:
+  `_TERMINAL_ROOM` is then also tried with each subset of the violated rooms dropped (the rooms already clear stay kept; a mask
+  object read once per rail pin, in the solver's order, with its read count checked), which is what a priced violation would
+  give pin by pin, without touching the solver (its cache stays valid). `KICAD_AI_POLISH_DIAGNOSE=1` names the core.
+  - Result, all 14 sheets (cached placements): every sheet that has a violated room is infeasible with the room on, whole or any
+    subset: demo_opamp (R3.2 GND crossed by `out`), bms_supply (D9.2 GND by FB), pmod_hv (C10.2 +5V by +HV), pico_hbridge
+    (Q3.2 and Q4.2 GND by A, tried 2/2 and each 1/2), tally_power (C24.1 +3V3 by MOS_BIAS, R28.2 GND by N_D5_1), tally_timecode
+    (U5:3.8 +3V3 by VREF, U5:3.4 GND by LTC_RX), uno_r4_power and bitaxe_power (one room each); the cores name the room group and
+    the parts of the crossing net (e.g. pico `power room:GND/A` J1 Q3 R1 R3). Sheets with no violated room: the rule is feasible
+    and changes nothing (price equal; demo_ampac, where the hang tap alone would cross a room, keeps its old wires). `_TIP_SPACING`
+    alone: feasible everywhere, wires and prices identical to the hang tap alone.
+  - Why: the foreign wires sit about 9 mm from the pin (8.9 mm measured earlier on bms_supply and pico_hbridge), the rule needs 11.43. Shortening the room in a probe
+    (not kept) shows it: stub 0 (room 6.35) and 2.54 (8.89) are feasible on those four sheets and free their rooms at no price,
+    stub 3.81 (10.16) is not. The wires cannot get out of the way; the parts have to be about 2.5 mm further apart, which only
+    the joint solve can do, and there `_TERMINAL_ROOM` reshuffled other sheets (above).
+  - Gate (ROUTE_FROM_PLAN=1, POLISH=1, with "hang;tip;room;room+tip" and with the default): identical to the baseline on all 13
+    sheets (buck 68.6/1/0 ... uno_r4_power 772.1/28/5, pmod_hv still 2 fallback nets). POLISH unset: both gate states identical.
+    A priced room in the solver (soft `power room`) would give the same answers as the subsets (a violated room is paid or not,
+    pin by pin), so it was not written. Next, if C and E are to be fixed: the room in the joint solve for the sheets that
+    have a violated room only (a hint from the current placement, so others keep theirs), or more space between rows where a
+    rail pin faces a foreign trunk.
 
 ## 4c. Multi-unit parts: each unit is a placeable (2026-10-14; built)
 
