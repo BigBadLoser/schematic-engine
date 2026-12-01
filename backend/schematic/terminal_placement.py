@@ -56,6 +56,13 @@ WIRE_UNDER_END_COST_MM = 16.0
 # were entered from the side more often than not (FINDINGS section 13), so a stub that arrives sideways costs this much,
 # and one that turns once to arrive along the symbol's own axis wins when there is room for it.
 SIDEWAYS_POWER_COST_MM = 8.0
+# Stub lengths tried, in this order of preference, when a power symbol has no straight 5.08 mm stub (see choose_safe_terminal).
+# 2.54 mm leaves the symbol and its text 8.26 mm from the pin tip; 0 puts the symbol on the tip. They stay inside what
+# ladder_solve keeps free of foreign wires around a rail pin (its 7.62 mm stub, `_TERMINAL_STUB_MM`, plus a grid).
+SHORT_POWER_STUBS_MM = (2.54,)
+# (0.0, the symbol on the pin tip, is supported by the search but left out: a power flag rides on a wire, and a tip symbol has
+# none, so the flag was parked far off the sheet on pmod_hv.)
+_FULL_STUB_MM = 5.08
 # How far inside a symbol's bounds a stub has to run to count as going through the symbol.
 _OWN_BODY_SLACK_MM = 0.3
 
@@ -251,12 +258,17 @@ def choose_safe_terminal(
     end_symbol: EndSymbol | None = None,
     avoid_boxes: tuple[Bounds, ...] = (),
     soft_boxes: tuple[Bounds, ...] = (),
+    short_stubs: bool = True,
+    short_keep_clear: tuple[Bounds, ...] = (),
 ) -> TerminalPlan:
     """Choose the stub and end point for one terminal.
 
     ``avoid_boxes`` and ``soft_boxes`` matter only when ``end_symbol`` is given. Nothing may overlap the end
     symbol, and a stub may not run through an ``avoid_boxes`` box (another terminal's symbol). A stub may run
     through a ``soft_boxes`` box (text) but pays for it, so a way round wins unless it is much longer.
+
+    ``short_stubs`` allows the short straight stubs of ``SHORT_POWER_STUBS_MM`` for a power symbol; those that would put
+    the symbol on a ``short_keep_clear`` box (where a pin planned later has its own clean straight terminal) are not used.
     """
     # Pins of one symbol can share a tip (a power transistor's three source pins): a pin at the source is the source, not
     # an obstacle in the way of every stub that leaves it.
@@ -317,117 +329,153 @@ def choose_safe_terminal(
             own_inside = Bounds(
                 own_bounds.left+slack, own_bounds.top+slack, own_bounds.right-slack, own_bounds.bottom-slack,
             )
-    best: tuple[float, str, TerminalPlan] | None = None
     # What turned candidates away, so that a terminal with no exit can say why.
     rejected: dict[str, int] = {}
 
     def reject(reason: str) -> None:
         rejected[reason]=rejected.get(reason,0)+1
 
-    for strategy, points, direction_cost in candidate_paths:
-        segments=_clean_path(points)
-        if not segments:
-            continue
-        terminal=points[-1]
-        if own_bounds and (
-            own_bounds.left-point_clearance-_EPS <= terminal[0] <= own_bounds.right+point_clearance+_EPS
-            and own_bounds.top-point_clearance-_EPS <= terminal[1] <= own_bounds.bottom+point_clearance+_EPS
-        ):
-            reject("end point too close to its own symbol")
-            continue
-        # With an end symbol the bounds are the body and the pin tips, so a stub that runs inside them goes through the
-        # part it leaves, which a ground symbol arriving from above made attractive for a pin that points up: the stub
-        # ran straight back through the connector. (The legacy box is larger than the part and has the pins inside.)
-        if own_inside is not None and any(_runs_through(segment, own_inside) for segment in segments):
-            reject("stub through its own symbol")
-            continue
-        if any(
-            box.left-point_clearance-_EPS <= terminal[0] <= box.right+point_clearance+_EPS
-            and box.top-point_clearance-_EPS <= terminal[1] <= box.bottom+point_clearance+_EPS
-            for box in foreign_bounds
-        ):
-            reject("end point too close to another symbol")
-            continue
-        if any(abs(terminal[0]-px)<point_clearance-_EPS and abs(terminal[1]-py)<point_clearance-_EPS
-               for px,py in occupied_terminals):
-            reject("end point too close to another terminal")
-            continue
-        if end_symbol is not None:
-            (lax,lay),(lbx,lby)=segments[-1]
-            heading=((lbx>lax)-(lbx<lax),(lby>lay)-(lby<lay))
-            footprint=end_symbol.footprint_at(terminal,heading)
-            if own_bounds and _overlap(footprint, own_bounds):
-                reject("end symbol on its own symbol")
+
+    def last_heading(segments: tuple[Segment, ...]) -> Point:
+        if not segments:              # a symbol on the pin tip arrives the way the pin points out
+            return (float(preferred[0]), float(preferred[1]))
+        (lax, lay), (lbx, lby) = segments[-1]
+        return ((lbx > lax) - (lbx < lax), (lby > lay) - (lby < lay))
+
+    def search(paths: list[tuple[str, tuple[Point, ...], float]]) -> tuple[float, str, TerminalPlan, float] | None:
+        best: tuple[float, str, TerminalPlan, float] | None = None
+        for strategy, points, direction_cost in paths:
+            segments=_clean_path(points)
+            on_tip=strategy.startswith("tip")
+            if not segments and not on_tip:
                 continue
-            if any(_overlap(footprint, box) for box in foreign_bounds):
-                reject("end symbol on another symbol")
+            terminal=points[-1]
+            if not on_tip and own_bounds and (
+                own_bounds.left-point_clearance-_EPS <= terminal[0] <= own_bounds.right+point_clearance+_EPS
+                and own_bounds.top-point_clearance-_EPS <= terminal[1] <= own_bounds.bottom+point_clearance+_EPS
+            ):
+                reject("end point too close to its own symbol")
                 continue
-            if any(_overlap(footprint, box) for box in (*avoid_boxes,*soft_boxes)):
-                reject("end symbol on text")
+            # With an end symbol the bounds are the body and the pin tips, so a stub that runs inside them goes through the
+            # part it leaves, which a ground symbol arriving from above made attractive for a pin that points up: the stub
+            # ran straight back through the connector. (The legacy box is larger than the part and has the pins inside.)
+            if own_inside is not None and any(_runs_through(segment, own_inside) for segment in segments):
+                reject("stub through its own symbol")
                 continue
-            # The stub may not run through a power symbol it ends in (arriving from its far side), nor through
-            # text. A label is drawn on the end of its wire, so that overlap is by design.
-            if not end_symbol.stub_enters and any(_runs_through(segment,footprint) for segment in segments):
-                reject("stub through its own end symbol")
+            if any(
+                box.left-point_clearance-_EPS <= terminal[0] <= box.right+point_clearance+_EPS
+                and box.top-point_clearance-_EPS <= terminal[1] <= box.bottom+point_clearance+_EPS
+                for box in foreign_bounds
+            ):
+                reject("end point too close to another symbol")
                 continue
-            if any(_touches_bbox(segment,box,0.0) for segment in segments for box in avoid_boxes):
-                reject("stub through another terminal")
+            if any(abs(terminal[0]-px)<point_clearance-_EPS and abs(terminal[1]-py)<point_clearance-_EPS
+                   for px,py in occupied_terminals):
+                reject("end point too close to another terminal")
                 continue
-        blocked=False
-        crossings=0
-        orientation_cost=0.0
-        wire_under=0
-        if end_symbol is not None:
-            (lax,lay),(lbx,lby)=segments[-1]
-            orientation_cost=end_symbol.heading_cost(((lbx>lax)-(lbx<lax),(lby>lay)-(lby<lay)))
-            wire_under=sum(1 for prior in existing_wire_segments if _runs_through(prior,footprint))
-        text_hits=len({id(box) for segment in segments for box in soft_boxes if end_symbol is not None
-                       and _touches_bbox(segment,box,0.0)})
-        for segment in segments:
-            if any(_touches_bbox(segment, box, grid_mm*0.5) for box in foreign_bounds):
-                reject("stub through another symbol")
-                blocked=True
-                break
-            if any(_touches_bbox(segment,
-                                Bounds(px-grid_mm*0.5,py-grid_mm*0.5,
-                                       px+grid_mm*0.5,py+grid_mm*0.5),0)
-                   for px,py in foreign_pin_points):
-                reject("stub through another pin")
-                blocked=True
-                break
-            # An electrical intersection with any previously routed wire can
-            # create an unintentional junction. The only permitted shared point
-            # is the source pin, not an overlapping segment.
-            for prior in existing_wire_segments:
-                if not _segments_intersect(segment,prior):
+            if end_symbol is not None:
+                heading=last_heading(segments)
+                footprint=end_symbol.footprint_at(terminal,heading)
+                if own_bounds and _overlap(footprint, own_bounds):
+                    reject("end symbol on its own symbol")
                     continue
-                if (segment[0] == prior[0] or segment[0] == prior[1]) and (
-                    segment[0] == source
-                ):
-                    # Source attachment is valid only if the first segment
-                    # immediately departs in an axis different from prior.
-                    (ax,ay),(bx,by)=segment
-                    (cx,cy),(ex,ey)=prior
-                    if (abs(ax-bx)<1e-6) != (abs(cx-ex)<1e-6):
-                        continue
-                if connects_or_overlaps(segment,prior):
-                    reject("stub touches a wire")
+                if any(_overlap(footprint, box) for box in foreign_bounds):
+                    reject("end symbol on another symbol")
+                    continue
+                if any(_overlap(footprint, box) for box in (*avoid_boxes,*soft_boxes)):
+                    reject("end symbol on text")
+                    continue
+                # The stub may not run through a power symbol it ends in (arriving from its far side), nor through
+                # text. A label is drawn on the end of its wire, so that overlap is by design.
+                if not end_symbol.stub_enters and any(_runs_through(segment,footprint) for segment in segments):
+                    reject("stub through its own end symbol")
+                    continue
+                if any(_touches_bbox(segment,box,0.0) for segment in segments for box in avoid_boxes):
+                    reject("stub through another terminal")
+                    continue
+            blocked=False
+            crossings=0
+            orientation_cost=0.0
+            wire_under=0
+            if end_symbol is not None:
+                orientation_cost=end_symbol.heading_cost(last_heading(segments))
+                wire_under=sum(1 for prior in existing_wire_segments if _runs_through(prior,footprint))
+            text_hits=len({id(box) for segment in segments for box in soft_boxes if end_symbol is not None
+                           and _touches_bbox(segment,box,0.0)})
+            for segment in segments:
+                if any(_touches_bbox(segment, box, grid_mm*0.5) for box in foreign_bounds):
+                    reject("stub through another symbol")
                     blocked=True
                     break
-                crossings+=1
+                if any(_touches_bbox(segment,
+                                    Bounds(px-grid_mm*0.5,py-grid_mm*0.5,
+                                           px+grid_mm*0.5,py+grid_mm*0.5),0)
+                       for px,py in foreign_pin_points):
+                    reject("stub through another pin")
+                    blocked=True
+                    break
+                # An electrical intersection with any previously routed wire can
+                # create an unintentional junction. The only permitted shared point
+                # is the source pin, not an overlapping segment.
+                for prior in existing_wire_segments:
+                    if not _segments_intersect(segment,prior):
+                        continue
+                    if (segment[0] == prior[0] or segment[0] == prior[1]) and (
+                        segment[0] == source
+                    ):
+                        # Source attachment is valid only if the first segment
+                        # immediately departs in an axis different from prior.
+                        (ax,ay),(bx,by)=segment
+                        (cx,cy),(ex,ey)=prior
+                        if (abs(ax-bx)<1e-6) != (abs(cx-ex)<1e-6):
+                            continue
+                    if connects_or_overlaps(segment,prior):
+                        reject("stub touches a wire")
+                        blocked=True
+                        break
+                    crossings+=1
+                if blocked:
+                    break
             if blocked:
+                continue
+            distance=sum(abs(b[0]-a[0])+abs(b[1]-a[1]) for a,b in segments)
+            bends=max(0,len(segments)-1)
+            exit_blocks=(_blocked_exits(segments,preferred,source,foreign_pin_points,grid_mm)
+                         if len(segments)>1 and end_symbol is not None else 0)
+            # What a stub costs for crossing a wire or putting its symbol on one: it does not fit clean. (Text is not counted:
+            # the host's own value text is often over its pin tip, so most stubs touch it.)
+            penalty=crossings*CROSSING_COST_MM+wire_under*WIRE_UNDER_END_COST_MM
+            score=round(distance+bends*grid_mm*4.0+direction_cost+penalty+text_hits*TEXT_CROSSING_COST_MM
+                        +orientation_cost+exit_blocks*EXIT_BLOCK_COST_MM, 6)
+            plan=TerminalPlan(terminal,segments,strategy,round(distance,4),bends)
+            if best is None or (score,strategy)<(best[0],best[1]):
+                best=(score,strategy,plan,penalty)
+        return best
+
+    best = search(candidate_paths)
+    if short_stubs and isinstance(end_symbol, EndSymbol) and (best is None or best[2].bends > 0 or best[3] > 0):
+        # A power symbol with no clean straight 5.08 mm stub (a wire runs past at 8.9 mm, as near as the placement solver
+        # lets one come to a rail pin: it keeps a 7.62 mm stub clear) goes on a shorter straight stub, and failing that on the
+        # pin tip, before its stub bends. People draw both. The short stub is taken when the 5.08 mm one does not fit at all,
+        # or when, weighed as if it were 5.08 mm long, it still beats the bend (the straight one fits but costs: it crosses
+        # a wire or puts the symbol on one). The short stub itself has to be clean of both. A bend chosen for the symbol's look (it arrives from above, not from the side) while the
+        # straight stub fits clean stays, and so does a straight stub that fits clean.
+        full = search([("direct_0_5.08", (source, _step(source, preferred, _FULL_STUB_MM, grid_mm)), 0.0)])
+        # Only where the symbol keeps its conventional heading (a ground hangs down, a supply stands up): a sideways pin
+        # keeps its turn to arrive along the symbol's axis.
+        for length in (SHORT_POWER_STUBS_MM if end_symbol.heading_cost(preferred) == 0.0 else ()):
+            shorter = search([
+                (f"{'tip' if length == 0 else 'direct'}_0_{length}", (source, _step(source, preferred, length, grid_mm)), 0.0),
+            ])
+            if shorter is not None and any(
+                _overlap(end_symbol.footprint_at(shorter[2].position), box) for box in short_keep_clear
+            ):
+                continue
+            if shorter is not None and shorter[3] == 0 and (
+                best is None or full is None or shorter[0] + (_FULL_STUB_MM - length) < best[0]
+            ):
+                best = shorter
                 break
-        if blocked:
-            continue
-        distance=sum(abs(b[0]-a[0])+abs(b[1]-a[1]) for a,b in segments)
-        bends=max(0,len(segments)-1)
-        exit_blocks=(_blocked_exits(segments,preferred,source,foreign_pin_points,grid_mm)
-                     if len(segments)>1 and end_symbol is not None else 0)
-        score=round(distance+bends*grid_mm*4.0+direction_cost+crossings*CROSSING_COST_MM+text_hits*TEXT_CROSSING_COST_MM
-                    +orientation_cost+exit_blocks*EXIT_BLOCK_COST_MM+wire_under*WIRE_UNDER_END_COST_MM, 6)
-        plan=TerminalPlan(terminal,segments,strategy,round(distance,4),bends)
-        if best is None or (score,strategy)<(best[0],best[1]):
-            best=(score,strategy,plan)
     if best is None:
         why=", ".join(f"{reason} {count}" for reason,count in sorted(rejected.items(),key=lambda kv:-kv[1])[:4])
         raise ValueError(

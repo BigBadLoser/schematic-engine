@@ -313,6 +313,78 @@ class EndSymbolFootprintTests(unittest.TestCase):
         self.assertTrue(message.startswith("No unobstructed power terminal exit from"))
 
 
+class ShortPowerStubTests(unittest.TestCase):
+    """The placement solver keeps foreign wires 8.9 mm from a rail pin; a power symbol that cannot stand on a 5.08 mm stub
+    (10.8 mm to the end of the symbol and its text) goes on a shorter straight stub before the stub bends."""
+
+    GROUND = EndSymbol(half_width_mm=1.27, reach_mm=5.72, direction=1)      # reaches down the page
+    OWN = Bounds(7.62, -5.0, 12.7, 10.16)                                   # the part ends at the pin tip, y = 10.16
+
+    def plan(self, wire_below_tip_mm=None, normal=(0, 1), foreign=(), own=OWN, soft=()):
+        wires = ()
+        if wire_below_tip_mm is not None:
+            y = 10.16 + wire_below_tip_mm
+            wires = (((-30.0, y), (50.0, y)),)
+        return choose_safe_terminal(
+            source=(10.16, 10.16), preferred_normal=normal, own_bounds=own, foreign_bounds=tuple(foreign),
+            existing_wire_segments=wires, grid_mm=1.27, clearance_mm=2.54, end_symbol=self.GROUND, soft_boxes=tuple(soft),
+        )
+
+    def test_where_the_long_stub_fits_nothing_changes(self):
+        for wire in (None, 15.24):
+            plan = self.plan(wire)
+            self.assertEqual((plan.strategy, plan.length_mm, plan.bends), ("direct_0_5.08", 5.08, 0), wire)
+
+    def test_a_wire_at_the_solvers_distance_gets_a_short_straight_stub_not_a_bend(self):
+        plan = self.plan(8.89)
+        self.assertEqual((plan.length_mm, plan.bends), (2.54, 0))
+        self.assertEqual(plan.position, (10.16, 12.7))
+        self.assertFalse(self.GROUND.footprint_at(plan.position).bottom > 10.16 + 8.89)
+
+    def test_short_stubs_can_be_switched_off_and_kept_off_a_later_pins_place(self):
+        kwargs = dict(
+            source=(10.16, 10.16), preferred_normal=(0, 1), own_bounds=self.OWN, foreign_bounds=(),
+            existing_wire_segments=(((-30.0, 19.05), (50.0, 19.05)),), grid_mm=1.27, clearance_mm=2.54,
+            end_symbol=self.GROUND,
+        )
+        self.assertEqual(choose_safe_terminal(**kwargs).length_mm, 2.54)
+        self.assertNotEqual(choose_safe_terminal(short_stubs=False, **kwargs).length_mm, 2.54)
+        taken = choose_safe_terminal(short_keep_clear=(self.GROUND.footprint_at((10.16, 12.7)),), **kwargs)
+        self.assertNotEqual(taken.length_mm, 2.54)
+
+    def test_a_short_stub_never_puts_its_symbol_on_a_wire(self):
+        # a wire 2.54 mm to the side of the stub's symbol, at its height: no stub length is clean, so the bend stays
+        side_wire = (((9.0, 14.0), (14.0, 14.0)),)
+        plan = choose_safe_terminal(
+            source=(10.16, 10.16), preferred_normal=(0, 1), own_bounds=self.OWN, foreign_bounds=(),
+            existing_wire_segments=side_wire + (((-30.0, 19.05), (50.0, 19.05)),), grid_mm=1.27, clearance_mm=2.54,
+            end_symbol=self.GROUND,
+        )
+        for segment in side_wire:
+            self.assertFalse(any(_runs_through(segment, self.GROUND.footprint_at(point)) for point in (plan.position,)))
+
+    def test_a_short_stub_does_not_put_the_symbol_on_another_symbol(self):
+        body = Bounds(5.0, 14.0, 15.0, 20.0)         # 3.8 mm below the tip: in the way of the 2.54 mm stub's symbol
+        plan = self.plan(8.89, foreign=(body,))
+        self.assertFalse(self.GROUND.footprint_at(plan.position).overlaps(body))
+
+    def test_a_bend_chosen_for_the_symbols_look_is_not_replaced(self):
+        # a sideways pin turns to enter a ground symbol from above, as before, with a short straight stub in reach
+        plan = choose_safe_terminal(
+            source=(10.16, 10.16), preferred_normal=(1, 0), own_bounds=Bounds(2.54, 5.08, 10.16, 15.24),
+            foreign_bounds=(), grid_mm=1.27, clearance_mm=2.54, end_symbol=self.GROUND,
+        )
+        self.assertGreaterEqual(plan.bends, 1)
+
+    def test_labels_never_take_the_short_stub(self):
+        label = LabelEnd(text_width_mm=8.0, size_mm=1.0)
+        plan = choose_safe_terminal(
+            source=(10.16, 10.16), preferred_normal=(0, 1), own_bounds=self.OWN, foreign_bounds=(),
+            grid_mm=1.27, clearance_mm=2.54, end_symbol=label,
+        )
+        self.assertGreaterEqual(plan.length_mm, 5.08)
+
+
 class LabelEndTests(unittest.TestCase):
     OWN = Bounds(7.62, -5.0, 12.7, 10.16)
 

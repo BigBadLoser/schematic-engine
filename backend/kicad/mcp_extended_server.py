@@ -1022,6 +1022,7 @@ def build_extended_server(profile: str = "schematic_authoring"):
         point: tuple[float, float],
         normal: tuple[float, float],
         end_symbol: Any,
+        **search_options: Any,
     ) -> Any:
         """Plan the stub and end point of one terminal, or say which pin has no exit."""
         from backend.schematic.presentation_geometry import Bounds
@@ -1064,6 +1065,7 @@ def build_extended_server(profile: str = "schematic_authoring"):
                 end_symbol=end_symbol,
                 avoid_boxes=tuple(sheet.footprints),
                 soft_boxes=tuple(sheet.text_boxes),
+                **search_options,
             )
         except ValueError as error:
             raise ValueError(
@@ -1557,7 +1559,35 @@ def build_extended_server(profile: str = "schematic_authoring"):
         def snap(value: float) -> float:
             return round(value / SCHEMATIC_GRID_MM) * SCHEMATIC_GRID_MM
 
-        for entry in connections:
+        def end_symbol_for(net: str, entry: dict[str, Any]) -> tuple[Any, int]:
+            end = power_end_symbol(net) if tight_layout else None
+            rotation = 0
+            if end is not None and entry.get("hanging"):
+                from backend.schematic.terminal_placement import hung_from_pin
+
+                end, rotation = hung_from_pin(end, True)
+            return end, rotation
+
+        # A short straight stub (2.54 mm, or the symbol on the pin tip) must not take the place of a pin planned later that
+        # has its own clean straight terminal: each pin is first planned without short stubs on the sheet as it is now, and
+        # the footprints of the straight ones are kept clear for them.
+        reserved: list[tuple[int, Any]] = []
+        if tight_layout:
+            for index, entry in enumerate(connections):
+                try:
+                    r_ref, r_pin = str(entry.get("reference", "")).strip(), str(entry.get("pin", "")).strip()
+                    r_net = str(entry.get("net", entry.get("name", ""))).strip()
+                    if not get_pin_positions("power", r_net, 0.0, 0.0, 0, 1):
+                        continue
+                    rx, ry, rnx, rny = resolve_terminal_pin(sheet.data, r_ref, r_pin)
+                    r_end, _rot = end_symbol_for(r_net, entry)
+                    r_plan = plan_terminal(sheet, r_ref, r_pin, r_net, (rx, ry), (rnx, rny), r_end, short_stubs=False)
+                except (KeyError, ValueError, FileNotFoundError, OSError):
+                    continue
+                if r_plan.bends == 0:
+                    reserved.append((index, r_end.footprint_at(r_plan.position)))
+
+        for entry_index, entry in enumerate(connections):
             reference = str(entry.get("reference", "")).strip()
             pin = str(entry.get("pin", "")).strip()
             net = str(entry.get("net", entry.get("name", ""))).strip()
@@ -1619,18 +1649,14 @@ def build_extended_server(profile: str = "schematic_authoring"):
             # so a ground symbol hangs down and a supply symbol stands up. The
             # layout that keeps MCP Pro's boxes (the rollback baseline) plans
             # the stub and its end point only, as it always did.
-            end_symbol = power_end_symbol(net) if tight_layout else None
             # A negative rail's symbol hangs from its pin, upside down, as a ground symbol does.
-            symbol_rotation = 0
-            if end_symbol is not None and entry.get("hanging"):
-                from backend.schematic.terminal_placement import hung_from_pin
-
-                end_symbol, symbol_rotation = hung_from_pin(end_symbol, True)
+            end_symbol, symbol_rotation = end_symbol_for(net, entry)
 
             plan = None
             try:
                 plan = plan_terminal(
                     sheet, reference, pin, net, (px, py), (nx, ny), end_symbol,
+                    short_keep_clear=tuple(box for index, box in reserved if index > entry_index),
                 )
             except ValueError:
                 tie = tie_to_served_pin(sheet, reference, net, (px, py), (nx, ny), served_tips) if tight_layout else None
