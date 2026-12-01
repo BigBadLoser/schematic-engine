@@ -59,7 +59,9 @@ SIDEWAYS_POWER_COST_MM = 8.0
 # Stub lengths tried, in this order of preference, when a power symbol has no straight 5.08 mm stub (see choose_safe_terminal).
 # 2.54 mm leaves the symbol and its text 8.26 mm from the pin tip; 0 puts the symbol on the tip. They stay inside what
 # ladder_solve keeps free of foreign wires around a rail pin (its 7.62 mm stub, `_TERMINAL_STUB_MM`, plus a grid).
-SHORT_POWER_STUBS_MM = (2.54, 0.0)
+SHORT_POWER_STUBS_MM = (2.54,)
+# (0.0, the symbol on the pin tip, is supported by the search but left out: a power flag rides on a wire, and a tip symbol has
+# none, so the flag was parked far off the sheet on pmod_hv.)
 _FULL_STUB_MM = 5.08
 # How far inside a symbol's bounds a stub has to run to count as going through the symbol.
 _OWN_BODY_SLACK_MM = 0.3
@@ -256,12 +258,17 @@ def choose_safe_terminal(
     end_symbol: EndSymbol | None = None,
     avoid_boxes: tuple[Bounds, ...] = (),
     soft_boxes: tuple[Bounds, ...] = (),
+    short_stubs: bool = True,
+    short_keep_clear: tuple[Bounds, ...] = (),
 ) -> TerminalPlan:
     """Choose the stub and end point for one terminal.
 
     ``avoid_boxes`` and ``soft_boxes`` matter only when ``end_symbol`` is given. Nothing may overlap the end
     symbol, and a stub may not run through an ``avoid_boxes`` box (another terminal's symbol). A stub may run
     through a ``soft_boxes`` box (text) but pays for it, so a way round wins unless it is much longer.
+
+    ``short_stubs`` allows the short straight stubs of ``SHORT_POWER_STUBS_MM`` for a power symbol; those that would put
+    the symbol on a ``short_keep_clear`` box (where a pin planned later has its own clean straight terminal) are not used.
     """
     # Pins of one symbol can share a tip (a power transistor's three source pins): a pin at the source is the source, not
     # an obstacle in the way of every stub that leaves it.
@@ -446,7 +453,7 @@ def choose_safe_terminal(
         return best
 
     best = search(candidate_paths)
-    if isinstance(end_symbol, EndSymbol) and (best is None or best[2].bends > 0 or best[3] > 0):
+    if short_stubs and isinstance(end_symbol, EndSymbol) and (best is None or best[2].bends > 0 or best[3] > 0):
         # A power symbol with no clean straight 5.08 mm stub (a wire runs past at 8.9 mm, as near as the placement solver
         # lets one come to a rail pin: it keeps a 7.62 mm stub clear) goes on a shorter straight stub, and failing that on the
         # pin tip, before its stub bends. People draw both. The short stub is taken when the 5.08 mm one does not fit at all,
@@ -454,10 +461,16 @@ def choose_safe_terminal(
         # a wire or puts the symbol on one). The short stub itself has to be clean of both. A bend chosen for the symbol's look (it arrives from above, not from the side) while the
         # straight stub fits clean stays, and so does a straight stub that fits clean.
         full = search([("direct_0_5.08", (source, _step(source, preferred, _FULL_STUB_MM, grid_mm)), 0.0)])
-        for length in SHORT_POWER_STUBS_MM:
+        # Only where the symbol keeps its conventional heading (a ground hangs down, a supply stands up): a sideways pin
+        # keeps its turn to arrive along the symbol's axis.
+        for length in (SHORT_POWER_STUBS_MM if end_symbol.heading_cost(preferred) == 0.0 else ()):
             shorter = search([
                 (f"{'tip' if length == 0 else 'direct'}_0_{length}", (source, _step(source, preferred, length, grid_mm)), 0.0),
             ])
+            if shorter is not None and any(
+                _overlap(end_symbol.footprint_at(shorter[2].position), box) for box in short_keep_clear
+            ):
+                continue
             if shorter is not None and shorter[3] == 0 and (
                 best is None or full is None or shorter[0] + (_FULL_STUB_MM - length) < best[0]
             ):

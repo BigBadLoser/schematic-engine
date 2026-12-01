@@ -686,6 +686,17 @@ In the harness, `KICAD_AI_LADDER_PLACEMENT=<file or folder>` takes positions fro
   - Tried first: taking the short stub only when the 5.08 mm one was infeasible (left opamp R3 and pico's two as they were: the 5.08 mm
     stub is feasible there, it just has the symbol over the wire, so the trigger has to be the penalty), and a short stub with no clean
     requirement (put a GND symbol on the next pin's wire on tally_power U7: rejected).
+  - **Revision after review of the pictures (same day).** Three pictures were worse: piaa's connector GND ran up and over to a symbol
+    above the connector, pmod's input connector +5V made a U-turn (a neighbour's short symbol took its place), and sideways pins got
+    sideways-arriving symbols. Changes: (1) short stubs only where the symbol keeps its conventional heading
+    (`heading_cost(preferred) == 0`; a sideways pin keeps its turn); (2) the symbol-on-the-pin-tip option is off
+    (`SHORT_POWER_STUBS_MM = (2.54,)`): a power flag rides on a wire and a tip symbol has none, so on pmod_hv the flag was parked
+    off the sheet; (3) `sch_add_pin_power_terminals` first plans every pin without short stubs and keeps the footprints of the
+    straight ones clear (`short_keep_clear`) when planning an earlier pin's short stub, so a pin that had its own clean straight
+    terminal is not displaced. Result below replaces the figures above: two-switch gate opamp 233.4/5/0, bms_supply 238.8/13/0,
+    pico_hbridge 306.1/7/2, tally_power 299.7/16/1, tally_timecode 369.6/18/3, uno_r4_power 767.0/27/5; piaa_power and pmod_hv
+    back to their baselines (174.0/8/1, 213.4/11/2); the rest identical. No switches: only uno_r4_power (720.1/28/8), tally_power
+    (320.0/18/2) and tally_timecode (367.0/15/4) differ from the baseline, all down.
   - Not fixed: pmod_hv's two fallback nets (B1.4 faces sideways and every candidate meets text on the first try; no stub length helps); a
     sideways pin (tally_power U7.2) keeps its dog-leg where the 2.54 stub would have put the symbol on a wire; pmod_hv J7's +5V now
     turns back on itself (U-turn) where C10's symbol, now straight and short, stands in its way: crossing 2 -> 1 but one more bend there.

@@ -341,15 +341,16 @@ class ShortPowerStubTests(unittest.TestCase):
         self.assertEqual(plan.position, (10.16, 12.7))
         self.assertFalse(self.GROUND.footprint_at(plan.position).bottom > 10.16 + 8.89)
 
-    def test_a_wire_nearer_still_puts_the_symbol_on_the_pin_tip(self):
-        plan = self.plan(6.35)
-        self.assertEqual((plan.segments, plan.position, plan.bends), ((), (10.16, 10.16), 0))
-
-    def test_the_tip_is_not_used_where_its_symbol_would_sit_on_text(self):
-        text_under_the_tip = Bounds(8.0, 11.0, 12.3, 12.0)
-        plan = self.plan(6.35, soft=(text_under_the_tip,))
-        self.assertNotEqual(plan.segments, ())
-        self.assertFalse(self.GROUND.footprint_at(plan.position).overlaps(text_under_the_tip))
+    def test_short_stubs_can_be_switched_off_and_kept_off_a_later_pins_place(self):
+        kwargs = dict(
+            source=(10.16, 10.16), preferred_normal=(0, 1), own_bounds=self.OWN, foreign_bounds=(),
+            existing_wire_segments=(((-30.0, 19.05), (50.0, 19.05)),), grid_mm=1.27, clearance_mm=2.54,
+            end_symbol=self.GROUND,
+        )
+        self.assertEqual(choose_safe_terminal(**kwargs).length_mm, 2.54)
+        self.assertNotEqual(choose_safe_terminal(short_stubs=False, **kwargs).length_mm, 2.54)
+        taken = choose_safe_terminal(short_keep_clear=(self.GROUND.footprint_at((10.16, 12.7)),), **kwargs)
+        self.assertNotEqual(taken.length_mm, 2.54)
 
     def test_a_short_stub_never_puts_its_symbol_on_a_wire(self):
         # a wire 2.54 mm to the side of the stub's symbol, at its height: no stub length is clean, so the bend stays
