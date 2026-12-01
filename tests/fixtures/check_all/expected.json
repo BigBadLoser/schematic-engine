@@ -65,33 +65,33 @@
  },
  "corpus_tally_power": {
   "built": true,
-  "corners": 19,
+  "corners": 18,
   "crossings": 2,
   "field_collisions": 0,
   "netlist": "PASS",
   "shorts": 0,
   "throughs": 2,
-  "wire_mm": 325.12
+  "wire_mm": 320.04
  },
  "corpus_tally_timecode": {
   "built": true,
-  "corners": 16,
+  "corners": 15,
   "crossings": 4,
   "field_collisions": 0,
   "netlist": "PASS",
   "shorts": 0,
   "throughs": 0,
-  "wire_mm": 372.11
+  "wire_mm": 367.03
  },
  "corpus_uno_r4_power": {
   "built": true,
-  "corners": 29,
+  "corners": 28,
   "crossings": 8,
   "field_collisions": 1,
   "netlist": "PASS",
   "shorts": 0,
   "throughs": 0,
-  "wire_mm": 725.17
+  "wire_mm": 720.09
  },
  "demo_ampac": {
   "built": true,
