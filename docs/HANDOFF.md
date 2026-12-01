@@ -140,6 +140,33 @@ two have fixes waiting, the next two a confirmed plan:
   earlier failures; both sheets now fail in routing. uno: the re-solve from the heuristic layout is still spread (parts
   at x ~ 970 mm) and a route crosses #FLG3; work under way on branch `power-pull` (a closeness term in the objective
   for parts joined only by power nets). bitaxe: route SW crosses Q2's body; goes with the router fix below.
+- **State at the end of 2026-12-01** (main `ca3163b`; the gate exits 0, 13 of 14, with every switch off). Read this
+  before the 2026-11-29 block below; it supersedes it for the wires strand.
+  - Merged, always on: solver wire shapes (wire spacing, a feedback wire turning at a tip, a hung part under a pin of
+    its net); text placement (field solve on a pruned model, net names first, captions last and clear of wires);
+    page fit (the finished drawing is centred inside the frame, paper chosen to fit; uno is on A3); short power stubs
+    (a power symbol takes a 2.54 mm straight stub before it dog-legs, where it keeps its heading and no neighbour's
+    place). `scripts/ci/render_sheet.js` renders a built SVG to a cropped PNG.
+  - Lesson, measured three times: a wire-shape freedom added to the joint solve fixes its target sheet and reshuffles
+    unrelated ones (hang taps: tally_timecode better, uno 731 to 979 mm). Such freedoms now go into the **wire
+    polish** (`backend/schematic/ladder_wires.py`, `KICAD_AI_WIRE_POLISH=1`, off): after the joint solve, `_solve` runs
+    again with every part pinned and the freedom on, and the new wires are kept only if `_seed_price` is strictly
+    lower and no fault count rises. `_HANG_TAP` lives there. A rule that adds constraints (`_TERMINAL_ROOM`,
+    `_TIP_SPACING`) is infeasible with parts pinned (wires sit 8.9 mm from a rail pin, the rule wants 11.43); the
+    planner was made to fit the solver's reservation instead (short stubs).
+  - Where `KICAD_AI_ROUTE_FROM_PLAN=1 KICAD_AI_WIRE_POLISH=1` stands against the default router build (wire mm /
+    corners / crossings; router first): buck 68.6/1/0 = 68.6/1/0; lm317 205.7/8/0, 205.7/9/0; opamp 234.9/5/0,
+    233.4/5/0; ampac 297.2/10/0, 299.7/11/0; bms_supply 226.1/10/1, 238.8/13/0; gamma_preamp 290.8/13/0, 242.6/9/0;
+    gamma_sipm 344.2/12/1, 328.9/14/0; piaa_power 174.0/8/1 both; pico_hbridge 316.2/9/1, 306.1/7/2; pmod_hv
+    208.3/10/1, 213.4/11/2 (2 fallback nets); tally_power 320.0/18/2, 299.7/16/1; tally_timecode 367.0/15/4,
+    369.6/18/3; uno_r4_power 720.1/28/8, 767.0/27/5.
+  - Open on the wires strand: the owner's decision to make the two switches the default; pmod_hv's sideways rail pin
+    with no exit (two nets fall back to the router); a sideways pin must run a gap out before it turns (try
+    turn-at-pin in the polish); bms_supply's FB trunk cannot rise because a ground stub stands across it; letting
+    hung parts move a step or two in the polish (`_solve(around=...)`) if the gap to the router stays.
+  - Branches kept, not merged: `polish-terminal-room` (rule sets and a room-count accept test for the polish; no
+    sheet changed). Agents: Sonnet for mechanical and diagnosis work, checked by the orchestrator in the pictures;
+    Opus only for solver-model changes.
 - **State at the end of 2026-11-29** (main `4721921`; the gate exits 0, 13 of 14, with every switch off). Three
   strands, each behind a switch that is off by default, each with a design in `docs/specs/` and the owner's decisions
   at its end:
