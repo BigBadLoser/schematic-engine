@@ -5,33 +5,33 @@
  },
  "corpus_bms_supply": {
   "built": true,
-  "corners": 10,
-  "crossings": 1,
-  "field_collisions": 0,
-  "netlist": "PASS",
-  "shorts": 0,
-  "throughs": 0,
-  "wire_mm": 226.06
- },
- "corpus_gamma_preamp": {
-  "built": true,
   "corners": 13,
   "crossings": 0,
   "field_collisions": 0,
   "netlist": "PASS",
   "shorts": 0,
   "throughs": 0,
-  "wire_mm": 290.83
+  "wire_mm": 238.76
+ },
+ "corpus_gamma_preamp": {
+  "built": true,
+  "corners": 9,
+  "crossings": 0,
+  "field_collisions": 0,
+  "netlist": "PASS",
+  "shorts": 0,
+  "throughs": 0,
+  "wire_mm": 242.572
  },
  "corpus_gamma_sipm": {
   "built": true,
-  "corners": 12,
-  "crossings": 1,
+  "corners": 14,
+  "crossings": 0,
   "field_collisions": 1,
   "netlist": "PASS",
   "shorts": 0,
   "throughs": 0,
-  "wire_mm": 344.17
+  "wire_mm": 328.93
  },
  "corpus_piaa_power": {
   "built": true,
@@ -45,63 +45,63 @@
  },
  "corpus_pico_hbridge": {
   "built": true,
-  "corners": 9,
-  "crossings": 1,
-  "field_collisions": 0,
-  "netlist": "PASS",
-  "shorts": 0,
-  "throughs": 0,
-  "wire_mm": 316.23
- },
- "corpus_pmod_hv": {
-  "built": true,
-  "corners": 10,
-  "crossings": 1,
-  "field_collisions": 0,
-  "netlist": "PASS",
-  "shorts": 0,
-  "throughs": 0,
-  "wire_mm": 208.28
- },
- "corpus_tally_power": {
-  "built": true,
-  "corners": 18,
+  "corners": 7,
   "crossings": 2,
   "field_collisions": 0,
   "netlist": "PASS",
   "shorts": 0,
-  "throughs": 2,
-  "wire_mm": 320.04
+  "throughs": 0,
+  "wire_mm": 306.07
  },
- "corpus_tally_timecode": {
+ "corpus_pmod_hv": {
   "built": true,
-  "corners": 15,
-  "crossings": 4,
+  "corners": 11,
+  "crossings": 2,
   "field_collisions": 0,
   "netlist": "PASS",
   "shorts": 0,
   "throughs": 0,
-  "wire_mm": 367.03
+  "wire_mm": 213.36
  },
- "corpus_uno_r4_power": {
+ "corpus_tally_power": {
   "built": true,
-  "corners": 28,
-  "crossings": 8,
+  "corners": 16,
+  "crossings": 1,
   "field_collisions": 1,
   "netlist": "PASS",
   "shorts": 0,
+  "throughs": 1,
+  "wire_mm": 299.72
+ },
+ "corpus_tally_timecode": {
+  "built": true,
+  "corners": 18,
+  "crossings": 3,
+  "field_collisions": 0,
+  "netlist": "PASS",
+  "shorts": 0,
   "throughs": 0,
-  "wire_mm": 720.09
+  "wire_mm": 369.57
+ },
+ "corpus_uno_r4_power": {
+  "built": true,
+  "corners": 27,
+  "crossings": 5,
+  "field_collisions": 0,
+  "netlist": "PASS",
+  "shorts": 0,
+  "throughs": 0,
+  "wire_mm": 767.046
  },
  "demo_ampac": {
   "built": true,
-  "corners": 10,
+  "corners": 11,
   "crossings": 0,
   "field_collisions": 0,
   "netlist": "PASS",
   "shorts": 0,
   "throughs": 0,
-  "wire_mm": 297.18
+  "wire_mm": 299.72
  },
  "demo_buck": {
   "built": true,
@@ -115,9 +115,9 @@
  },
  "demo_lm317": {
   "built": true,
-  "corners": 8,
+  "corners": 9,
   "crossings": 0,
-  "field_collisions": 0,
+  "field_collisions": 3,
   "netlist": "PASS",
   "shorts": 0,
   "throughs": 0,
@@ -131,6 +131,6 @@
   "netlist": "PASS",
   "shorts": 0,
   "throughs": 0,
-  "wire_mm": 234.95
+  "wire_mm": 233.412
  }
 }
