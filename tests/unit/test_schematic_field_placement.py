@@ -344,6 +344,32 @@ class ContinuationTests(unittest.TestCase):
             out = field_placement._solve_with_continuation([object(), object()], self.priced(), None)
         return out, calls
 
+    def hemmed_in(self):
+        """A part whose value has no place keeping 1 mm clear of every wire: a box of wires round it, a little too small."""
+        box = [
+            wire("top", (-5.6, -6.6), (5.6, -6.6)), wire("bottom", (-5.6, 6.6), (5.6, 6.6)),
+            wire("left", (-5.6, -6.6), (-5.6, 6.6)), wire("right", (5.6, -6.6), (5.6, 6.6)),
+        ]
+        return GeometryScene.from_items(tuple(
+            vertical_part("R1")[:5] + box + [field("R1", K.VALUE, "Value", "10k", 0.0, 3.81)]
+        ))
+
+    def test_a_field_with_no_place_at_full_margin_takes_one_clear_of_the_wires_at_a_tighter_margin(self):
+        scene = self.hemmed_in()
+        with mock.patch.object(field_placement, "MARGIN_TIGHT_MM", field_placement.MARGIN_MM):
+            strict = plan_fields(scene)
+        relaxed = plan_fields(scene)
+        self.assertGreater(strict.collisions_after.get("wire", 0), 0)
+        self.assertEqual(relaxed.collisions_after.get("wire", 0), 0)
+        self.assertEqual(sum(relaxed.collisions_after.values()), 0)
+
+    def test_a_text_left_on_a_wire_does_not_move_onto_a_symbol_or_pin(self):
+        on_wire = ("S", Bounds(0, 0, 1, 1), 400.0, {"wire": 1})
+        on_body = ("KEEP", Bounds(5, 5, 6, 6), 0.0, {"symbol": 1, "pin": 1})
+        clear = ("N", Bounds(9, 9, 10, 10), 2.0, {})
+        self.assertEqual(field_placement._clear_of_wires([[on_wire, on_body]], [0]), [0])
+        self.assertEqual(field_placement._clear_of_wires([[on_wire, on_body, clear]], [0]), [2])
+
     def test_proven_solve_takes_the_normal_path(self):
         out, calls = self.run_rule([([0, 0], "cp-sat")])
         self.assertEqual(out, ([0, 0], "cp-sat"))

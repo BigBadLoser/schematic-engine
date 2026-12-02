@@ -21,6 +21,10 @@ from .presentation_geometry import Bounds, GeometryItem, GeometryKind as K, Geom
 GAP_MM = 1.05             # between a symbol and the text beside it
 OUTER_GAP_MM = 2.7        # the next ring out, for when the first is taken
 MARGIN_MM = 1.0           # kept clear all round a text (was 0.35: texts of different parts touched, "GND1K", "R4R6")
+# A field with no place at all that keeps MARGIN_MM clear of everything (a wide value between a part's pin and the next
+# wire, a power text beside a neighbour's wire) has its places priced again with this smaller margin: a text that
+# clears a wire by 0.3 mm is far better than one written over the part's own body.
+MARGIN_TIGHT_MM = 0.3
 INSIDE_MIN_AREA_MM2 = 60.0
 # What colliding costs, and what a place costs by itself. Colliding is always worse than any place that is free.
 COST_WIRE = 400.0         # text on a wire is nearly hard, like text on text (was 60)
@@ -208,8 +212,8 @@ def plan_fields(scene: GeometryScene) -> FieldPlan:
     ]
     moving = {item.id for item in fields}
 
-    def cost_of(box: Bounds, owner: str, inside: bool) -> tuple[float, dict[str, int]]:
-        probe = _inflate(box, MARGIN_MM)
+    def cost_of(box: Bounds, owner: str, inside: bool, margin: float = MARGIN_MM) -> tuple[float, dict[str, int]]:
+        probe = _inflate(box, margin)
         found: dict[str, int] = defaultdict(int)
         total = 0.0
         for segment in wires:
@@ -309,6 +313,16 @@ def plan_fields(scene: GeometryScene) -> FieldPlan:
         if "Reference" in roles and "Value" in roles:
             combos = [("E", "E"), ("W", "W")] + ([] if roles["Reference"][1] else [("N", "S")])
             pairs.append((roles["Reference"][0], roles["Value"][0], combos))
+    # a field with no place clear of everything is priced again with a tighter margin (after `before` was counted)
+    for f_index, (item, entries) in enumerate(zip(fields, candidates)):
+        row = priced[f_index]
+        if any(not any(kind in found for kind in _HARD_KINDS) for _s, _b, _c, found in row):
+            continue
+        relaxed = []
+        for (side, box, base, _distance) in entries:
+            collision, found = cost_of(box, item.owner, inside=(side == "IN"), margin=MARGIN_TIGHT_MM)
+            relaxed.append((side, box, base + collision, found))
+        priced[f_index] = relaxed
     chosen, solver_name = _solve_with_continuation(fields, priced, pairs)
     chosen = _clear_of_wires(priced, chosen)
     moves: list[FieldMove] = []
@@ -534,8 +548,8 @@ def _solve_model(
 
 
 def _clear_of_wires(priced: list[list[tuple[str, Bounds, float, dict[str, int]]]], chosen: list[int]) -> list[int]:
-    """A text left on a wire moves to the cheapest candidate (outer ring included) that is clear of every wire, if any
-    exists and it does not land on another chosen text."""
+    """A text left on a wire moves to the cheapest candidate (outer ring included) that is clear of every wire and of
+    every symbol, pin and fixed text, if any exists and it does not land on another chosen text."""
     chosen = list(chosen)
     for f_index, row in enumerate(priced):
         if not row[chosen[f_index]][3].get("wire"):
@@ -543,7 +557,7 @@ def _clear_of_wires(priced: list[list[tuple[str, Bounds, float, dict[str, int]]]
         others = [priced[i][chosen[i]][1] for i in range(len(priced)) if i != f_index]
         free = [
             c for c, (_s, box, _cost, found) in enumerate(row)
-            if not found.get("wire") and not any(_overlap(_inflate(box, MARGIN_MM / 2), o) for o in others)
+            if not any(kind in found for kind in _HARD_KINDS) and not any(_overlap(_inflate(box, MARGIN_MM / 2), o) for o in others)
         ]
         if free:
             chosen[f_index] = min(free, key=lambda c: row[c][2])
