@@ -306,7 +306,7 @@ def _placements(widened: list[Any], nets: list[Any], intent: Any, roles: Any,
             if chosen is not result:
                 result, cached = chosen, None
         polished = ""
-        if os.environ.get("KICAD_AI_WIRE_POLISH", "").strip() == "1":
+        if os.environ.get("KICAD_AI_WIRE_POLISH", "").strip() != "0":
             # The winning placement's wires solved again with every part held and a wire-shape freedom on, kept only when
             # strictly cheaper (backend/schematic/ladder_wires.py). Applied after the cache read, so a cached placement is
             # polished too; the polished wires are not stored (a re-solve is a second or less).

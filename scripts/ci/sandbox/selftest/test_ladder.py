@@ -243,6 +243,10 @@ class PositionSourceTests(unittest.TestCase):
         }
         self.directory = tempfile.TemporaryDirectory()
         self.addCleanup(self.directory.cleanup)
+        # these tests stand a stub in for the solver; the wire polish (a second real solve) is not their subject
+        polish_off = mock.patch.dict(os.environ, {"KICAD_AI_WIRE_POLISH": "0"})
+        polish_off.start()
+        self.addCleanup(polish_off.stop)
         self.folder = Path(self.directory.name)
 
     def environment(self, **values):

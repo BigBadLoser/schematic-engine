@@ -277,8 +277,8 @@ class WorkflowFallbackTests(unittest.TestCase):
         routed = [payload for name, payload in calls if name == "sch_route_relation_connection"][0]["connections"]
         self.assertEqual(sorted((c["net"], c["ref2"]) for c in routed), [("A", "#FLG1"), ("C", "R1")])
 
-    def test_the_switch_off_is_todays_path(self):
-        calls, policy = self.run_workflow(self.PLAN, {}, switch="")
+    def test_the_switch_off_is_the_router_path(self):
+        calls, policy = self.run_workflow(self.PLAN, {}, switch="0")
         names = [name for name, _payload in calls]
         self.assertNotIn("sch_draw_planned_wires", names)
         routed = [payload for name, payload in calls if name == "sch_route_relation_connection"]

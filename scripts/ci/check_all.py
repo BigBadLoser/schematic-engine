@@ -11,7 +11,7 @@ changed is not solved again. A first pass builds, ``--jobs`` at a time, the shee
 once, ``KICAD_AI_LADDER_CACHE_ONLY=1``); a second pass builds the others one at a time, because a solve of five seeds uses
 the machine. The exit status is non-zero when a sheet that built stopped building, its netlist is not PASS, or it has more
 wires through a body, shorted nets or crossings than the expected file records; a sheet recorded as a known failure that
-builds now is reported as fixed (run ``--update``). With ``KICAD_AI_ROUTE_FROM_PLAN=1`` in the environment (passed on to the
+builds now is reported as fixed (run ``--update``). Unless ``KICAD_AI_ROUTE_FROM_PLAN=0`` is in the environment (passed on to the
 build) the sheets are drawn with the solver's own wires, and the "fallback nets" column counts the nets the router drew
 instead (each listed with its reason below the table); "-" with the switch off. Run with the sandbox's Python (``scripts/ci/sandbox/.work/venv``);
 in a worktree set ``SBX_WORK_DIR`` to the main clone's ``scripts/ci/sandbox/.work``.

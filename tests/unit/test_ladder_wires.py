@@ -119,12 +119,12 @@ class PolishTests(unittest.TestCase):
             self.assertIs(ladder_wires.polish(PLAN, [], [], old), old)
         self.assertEqual(fixed.calls, 0)
 
-    def test_the_switch_is_off_by_default(self):
+    def test_the_switch_is_on_by_default_and_zero_turns_it_off(self):
         with patch.dict(os.environ, {}, clear=False):
             os.environ.pop(ladder_wires.WIRE_POLISH_ENV, None)
-            self.assertFalse(ladder_wires.enabled())
-            os.environ[ladder_wires.WIRE_POLISH_ENV] = "1"
             self.assertTrue(ladder_wires.enabled())
+            os.environ[ladder_wires.WIRE_POLISH_ENV] = "0"
+            self.assertFalse(ladder_wires.enabled())
 
 
 if __name__ == "__main__":

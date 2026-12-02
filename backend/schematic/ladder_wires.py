@@ -11,7 +11,7 @@ the model: ``_solve`` takes it from ``plan.orientations`` (the grammar's decisio
 column), so the pinned model can only draw the parts as the plan says. ``polish`` also compares position and orientation of
 every part in the answer with the given placement, so a result that moved or turned a part is never taken.
 
-Switch: ``KICAD_AI_WIRE_POLISH=1`` (``enabled``); off by default, and with it off nothing here runs.
+Switch: ``KICAD_AI_WIRE_POLISH`` (``enabled``); on by default, ``=0`` turns it off, and with it off nothing here runs.
 """
 from __future__ import annotations
 
@@ -28,8 +28,8 @@ _GRID_TOLERANCE = 1e-6              # mm: a part this far from a grid point is n
 
 
 def enabled() -> bool:
-    """Is the polish to run (``KICAD_AI_WIRE_POLISH=1``)? Off by default."""
-    return os.environ.get(WIRE_POLISH_ENV, "").strip() == "1"
+    """Is the polish to run? On by default since 2026-12-02; ``KICAD_AI_WIRE_POLISH=0`` turns it off."""
+    return os.environ.get(WIRE_POLISH_ENV, "").strip() != "0"
 
 
 def anchors_of(placements) -> dict[str, tuple[int, int]] | None:

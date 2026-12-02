@@ -1,6 +1,6 @@
 """The solver's own wires, carried to the build and drawn as planned (``docs/specs/router-follows-plan.md``, option (a)).
 
-The switch ``KICAD_AI_ROUTE_FROM_PLAN=1`` turns the path on; off, nothing here runs and the build is today's.
+The path is on by default; ``KICAD_AI_ROUTE_FROM_PLAN=0`` turns it off, and then nothing here runs and the router draws every wire.
 
 The data: the placement file gains ``"wires"`` (``ladder_fixture.wires_to_json``'s format, each route also naming the pins it
 reaches as tokens, ``"ends"``) and ``"wire_tips"`` (per net, each pin's tip in the solver's frame). The wires stay in the
@@ -32,8 +32,9 @@ Box = tuple[float, float, float, float]
 
 
 def enabled() -> bool:
-    """Is the build to draw the solver's wires (``KICAD_AI_ROUTE_FROM_PLAN=1``)? Off by default."""
-    return os.environ.get(ROUTE_FROM_PLAN_ENV, "").strip() == "1"
+    """Is the build to draw the solver's wires? On by default since 2026-12-02; ``KICAD_AI_ROUTE_FROM_PLAN=0`` hands
+    every wire to the router as before."""
+    return os.environ.get(ROUTE_FROM_PLAN_ENV, "").strip() != "0"
 
 
 # --- the data, from the solver to the placement file ---------------------------------------------------------------
