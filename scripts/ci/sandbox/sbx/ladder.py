@@ -50,6 +50,15 @@ def backbones_on() -> bool:
     return os.environ.get(BACKBONE_ENV, "") == "1"
 
 
+# The pin of each backbone's one symbol (net -> "U9.4") of the plan ``_placements`` last made; the placement file carries it
+# to the build (``backend.schematic.planned_wires.backbone_symbol_pins``). Empty with the switch off.
+_BACKBONE_SYMBOL_PINS: dict[str, str] = {}
+
+
+def backbone_symbol_pins() -> dict[str, str]:
+    return dict(_BACKBONE_SYMBOL_PINS)
+
+
 @dataclass
 class LadderResult:
     symbols: list[Any]
@@ -270,9 +279,12 @@ def _placements(widened: list[Any], nets: list[Any], intent: Any, roles: Any,
         # partial: a hung part the heuristic finds no slot for stays in the plan (the solver places it)
         plan, heuristic = plan_and_layout(widened, nets, roles, text_widths=text_widths(intent), partial=True,
                                           backbones=backbones_on())
+        _BACKBONE_SYMBOL_PINS.clear()
         if plan.backbones:
             from backend.schematic.ladder_plan import wired_nets
+            from backend.schematic.planned_wires import backbone_symbol_pins as symbol_pins
             nets = wired_nets(plan, nets)
+            _BACKBONE_SYMBOL_PINS.update(symbol_pins(plan.backbones))
         # the heuristic placer's layout of the same plan can be the solver's starting hint (never a constraint)
         hint = heuristic if os.environ.get(HINT_ENV, "") == "heuristic" and heuristic else None
         seeds = tuple(int(v) for v in os.environ.get(SEEDS_ENV, "").replace(",", " ").split()) or None
