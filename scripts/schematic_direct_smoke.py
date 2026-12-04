@@ -31,7 +31,7 @@ from backend.schematic.placement_refinement import Placement
 from scripts.schematic_validation_fixtures import build_fixture
 
 
-PLAN_KEYS = ("wires", "wire_tips")
+PLAN_KEYS = ("wires", "wire_tips", "backbones")
 
 
 def load_placement(path: Path) -> dict[str, Placement]:

@@ -287,6 +287,91 @@ class WorkflowFallbackTests(unittest.TestCase):
         self.assertTrue(all("routing_engine" not in d for d in policy["decisions"] if "selected" in d))
 
 
+def backbone_intent(kind: str = "power", flag: bool = False) -> SchematicIntent:
+    """R1.2, R2.1 and R3.1 on one supply net (kind ``kind``); with ``flag`` a power flag too."""
+    ends = (PinEndpoint("R1", "2"), PinEndpoint("R2", "1"), PinEndpoint("R3", "1"))
+    symbols = SymbolIntent("R1", "Device", "R", "1k"), SymbolIntent("R2", "Device", "R", "1k"), SymbolIntent("R3", "Device", "R", "1k")
+    if flag:
+        symbols += (SymbolIntent("#FLG1", "power", "PWR_FLAG", "PWR_FLAG", authoring_auxiliary=True),)
+        ends += (PinEndpoint("#FLG1", "1"),)
+    return SchematicIntent(symbols=symbols, nets=(NetIntent("+5V", ends, kind=kind, routing="label", scope="global"),))
+
+
+class BackboneDrawingTests(unittest.TestCase):
+    """A supply backbone (docs/specs/supply-backbone.md step 3) is a planned wire with one symbol at its producing pin."""
+    PLAN = {"+5V": {"tips": {"R1.2": (0.0, 0.0), "R2.1": (5.0, 0.0), "R3.1": (10.0, 0.0)},
+                    "routes": [[(0.0, 0.0), (10.0, 0.0)]], "symbol_pin": "R1.2"}}
+
+    def run_workflow(self, planned, intent, reply, unplaced=()):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            workflow = object.__new__(DirectWorkflow)
+            workflow._artifact_root = root
+            workflow._write = Mock(side_effect=lambda _r, _f, name, _a: reply if name == "sch_draw_planned_wires"
+                                   else {"attached": [], "unplaced": list(unplaced)} if name == "sch_attach_power_flags"
+                                   else {"status": "OK"})
+            workflow._assert_authoring_result = Mock()
+            workflow._layout_policy = SimpleNamespace(tight_terminals=True)
+            workflow._bring_flags_within_reach = Mock(return_value=[])
+            workflow._planned_wires = planned
+            with mock.patch.dict(os.environ, {planned_wires.ROUTE_FROM_PLAN_ENV: "1"}):
+                workflow._route_semantic_nets(root, root / "unused.kicad_sch", intent)
+            policy = json.loads((root / "routing-policy.json").read_text(encoding="utf-8"))
+            return [(call.args[2], call.args[3]) for call in workflow._write.call_args_list], policy
+
+    def test_the_backbone_is_planned_wire_and_one_symbol_at_the_producing_pin(self):
+        calls, policy = self.run_workflow(self.PLAN, backbone_intent(), {"drawn": [{"net": "+5V"}], "rejected": []})
+        self.assertEqual([n for n, _p in calls if n == "sch_draw_planned_wires"], ["sch_draw_planned_wires"])
+        drawn = [p for n, p in calls if n == "sch_draw_planned_wires"][0]["nets"]
+        self.assertEqual([item["net"] for item in drawn], ["+5V"])
+        terminals = [p for n, p in calls if n == "sch_add_pin_power_terminals"]
+        self.assertEqual(len(terminals), 1)
+        self.assertEqual(terminals[0]["connections"], [{"reference": "R1", "pin": "2", "net": "+5V"}])
+        self.assertNotIn("sch_route_relation_connection", [n for n, _p in calls])   # the router draws nothing of it
+        decision = [d for d in policy["decisions"] if d["net"] == "+5V"][0]
+        self.assertEqual((decision["selected"], decision["symbol_pin"]), ("backbone_wire", "R1.2"))
+        # the wire goes on the sheet before the symbol is placed
+        names = [n for n, _p in calls]
+        self.assertLess(names.index("sch_draw_planned_wires"), names.index("sch_add_pin_power_terminals"))
+
+    def test_a_rejected_backbone_keeps_a_symbol_on_every_pin(self):
+        reply = {"drawn": [], "rejected": [{"net": "+5V", "reason": "body:R9"}]}
+        calls, policy = self.run_workflow(self.PLAN, backbone_intent(), reply)
+        terminals = [p for n, p in calls if n == "sch_add_pin_power_terminals"]
+        self.assertEqual(sorted(c["pin"] for p in terminals for c in p["connections"]), ["1", "1", "2"])
+        self.assertEqual([d["selected"] for d in policy["decisions"]], ["power_symbols"])
+
+    def test_a_ground_is_never_a_backbone_even_with_a_plan_that_names_a_symbol_pin(self):
+        calls, policy = self.run_workflow(self.PLAN, backbone_intent("ground"), {"drawn": [], "rejected": []})
+        self.assertNotIn("sch_draw_planned_wires", [n for n, _p in calls])
+        self.assertEqual([d["selected"] for d in policy["decisions"]], ["power_symbols"])
+
+    def test_a_net_without_a_symbol_pin_in_its_plan_is_not_a_backbone(self):
+        plan = {"+5V": {key: value for key, value in self.PLAN["+5V"].items() if key != "symbol_pin"}}
+        calls, _policy = self.run_workflow(plan, backbone_intent(), {})
+        self.assertNotIn("sch_draw_planned_wires", [n for n, _p in calls])
+
+    def test_a_flag_rides_the_backbone_wire_and_one_that_cannot_is_wired_by_the_router(self):
+        calls, _policy = self.run_workflow(self.PLAN, backbone_intent(flag=True), {"drawn": [{"net": "+5V"}], "rejected": []},
+                                           unplaced=["#FLG1"])
+        names = [n for n, _p in calls]
+        self.assertEqual([p for n, p in calls if n == "sch_attach_power_flags"][0]["flags"],
+                         [{"reference": "#FLG1", "hosts": ["R1.2", "R2.1", "R3.1"]}])
+        self.assertLess(names.index("sch_draw_planned_wires"), names.index("sch_attach_power_flags"))
+        routed = [p for n, p in calls if n == "sch_route_relation_connection"][0]["connections"]
+        self.assertEqual([(c["net"], c["ref2"]) for c in routed], [("+5V", "#FLG1")])
+
+    def test_the_placement_file_names_the_symbol_pin(self):
+        from backend.schematic.ladder_plan import Backbone
+        self.assertEqual(planned_wires.backbone_symbol_pins({"+5V": Backbone((("U1", "2"), ("U2", "3")), ("U1", "2"))}), {"+5V": "U1.2"})
+        self.assertEqual(planned_wires.backbone_symbol_pins({}), {})
+        document = {"wires": {"+5V": [{"points": [[0, 0], [5, 0]]}], "A": [{"points": [[0, 1], [5, 1]]}]},
+                    "wire_tips": {"+5V": {"R1.2": [0, 0]}, "A": {"R1.2": [0, 1]}}, "backbones": {"+5V": "R1.2"}}
+        loaded = planned_wires.nets_for_drawing(document)
+        self.assertEqual(loaded["+5V"]["symbol_pin"], "R1.2")
+        self.assertNotIn("symbol_pin", loaded["A"])
+
+
 class TerminalRoomRetryTests(unittest.TestCase):
     def test_a_terminal_with_no_exit_retries_from_the_same_sheet_with_room_kept_round_its_pin(self):
         from backend.schematic import direct_build

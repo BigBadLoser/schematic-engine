@@ -82,10 +82,18 @@ def placement_wires(symbols: Iterable[Any], nets: Iterable[Any], wires: Mapping[
     return {"wires": out_wires, "wire_tips": out_tips} if out_wires else {}
 
 
+def backbone_symbol_pins(backbones: Mapping[str, Any] | None) -> dict[str, str]:
+    """A placement file's ``"backbones"`` key, from the plan's ``Plan.backbones`` (``ladder_plan.Backbone``): per supply net
+    drawn as one wire, the pin token (``"U9.4"``) where its one power symbol goes. Empty when there are none."""
+    return {net: ".".join(item.symbol_pin) for net, item in sorted((backbones or {}).items())}
+
+
 def nets_for_drawing(document: Mapping[str, Any]) -> dict[str, dict[str, Any]]:
-    """A placement file's planned wires, per net: ``{"tips": {token: (x, y)}, "routes": [[(x, y), ...], ...]}``."""
+    """A placement file's planned wires, per net: ``{"tips": {token: (x, y)}, "routes": [[(x, y), ...], ...]}``; a supply
+    backbone (``"backbones"``: net to the pin of its one symbol) also has ``"symbol_pin"``."""
     wires = document.get("wires") or {}
     tips = document.get("wire_tips") or {}
+    symbol_pins = document.get("backbones") or {}
     found: dict[str, dict[str, Any]] = {}
     for net, routes in wires.items():
         if net not in tips:
@@ -93,6 +101,7 @@ def nets_for_drawing(document: Mapping[str, Any]) -> dict[str, dict[str, Any]]:
         found[net] = {
             "tips": {token: (float(p[0]), float(p[1])) for token, p in tips[net].items()},
             "routes": [[(float(x), float(y)) for x, y in route["points"]] for route in routes],
+            **({"symbol_pin": str(symbol_pins[net])} if net in symbol_pins else {}),
         }
     return found
 

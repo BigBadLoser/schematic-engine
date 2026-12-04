@@ -515,12 +515,15 @@ class DirectWorkflow:
         flags_of: dict[str, list[str]] = {}
         hosts_of: dict[str, list[str]] = {}
         for net in intent.all_nets:
-            if net.kind in {"power", "ground"} or labelled(net) or len(net.endpoints) < 2:
+            plan = planned.get(net.name)
+            # A supply the solver drew as one wire (a backbone: ``symbol_pin`` names where its one symbol goes) is a wire
+            # net here; every other supply and every ground keeps its power symbols.
+            backbone = net.kind == "power" and plan is not None and bool(plan.get("symbol_pin"))
+            if (net.kind in {"power", "ground"} and not backbone) or labelled(net) or len(net.endpoints) < 2:
                 continue
             semantic = [e for e in net.endpoints if not _is_authoring_auxiliary(intent, e.reference)]
             flags_of[net.name] = [e.reference for e in net.endpoints if _is_authoring_auxiliary(intent, e.reference)]
             hosts_of[net.name] = [e.token for e in semantic]
-            plan = planned.get(net.name)
             if plan is None:
                 sources[net.name] = "fallback:no_plan"
                 continue
@@ -583,6 +586,37 @@ class DirectWorkflow:
             **({"error": result["error"]} if "error" in result else {}),
         }
         return sources, summary
+
+    def _attach_backbone_symbol(
+        self, root: Path, schematic_file: Path, intent: SchematicIntent, net: NetIntent, endpoints: list[PinEndpoint],
+        terminal_options: dict[str, Any], routes: list[dict[str, Any]], pending: list[dict[str, Any]],
+    ) -> dict[str, Any]:
+        """The one power symbol of a supply backbone, at the pin the plan names (``symbol_pin``: the producing pin), on a
+        terminal the planner finds for that pin alone (``sch_add_pin_power_terminals``, short stub rule and all). The net's
+        wire is already on the sheet, and so are its power flags (they ride on it, ``_draw_planned_wires``); a flag that found
+        no place is wired to the net's first pin by the router (``pending``)."""
+        token = str(self._planned_wires[net.name]["symbol_pin"])
+        reference, pin = token.rsplit(".", 1)
+        placed = self._write(
+            root, schematic_file, "sch_add_pin_power_terminals",
+            {"connections": [{"reference": reference, "pin": pin, "net": net.name, **({"hanging": True} if net.hangs else {})}],
+             "clearance_mm": 3.81, **terminal_options},
+        )
+        self._assert_authoring_result(f"Power symbol of backbone {net.name}", placed)
+        routes.append(placed)
+        semantic = [e for e in endpoints if not _is_authoring_auxiliary(intent, e.reference)]
+        hub = next((e for e in semantic if e.token == token), semantic[0])
+        for flag in (getattr(self, "_planned_stranded_flags", None) or {}).get(net.name, ()):
+            flag_pin = next(e.pin for e in endpoints if e.reference == flag)
+            pending.append({
+                "id": f"{net.name}:{hub.token}->{flag}.{flag_pin}", "net": net.name,
+                "ref1": hub.reference, "pin1": hub.pin, "ref2": flag, "pin2": flag_pin,
+            })
+        return {
+            "net": net.name, "kind": net.kind, "requested": net.routing, "selected": "backbone_wire",
+            "reason": "supply_backbone", "symbol_pin": token, "endpoints": [e.token for e in endpoints],
+            "power_terminal_policy": "obstacle_aware",
+        }
 
     def _sheet_has_hub(self, root: Path, schematic_file: Path, intent: SchematicIntent, labelled: Any) -> bool:
         """Does the sheet have a hub (``hub_groups``), from the pin counts the server reports? Asked only when a label net
@@ -851,10 +885,22 @@ class DirectWorkflow:
             one_label = set(columns_summary.get("one_label_nets") or ())
             column_nets = set(columns_summary.get("column_nets") or ())
 
+        # The supplies drawn as one planned wire: each gets its one power symbol at the producing pin (below), no symbol
+        # on its other pins.
+        backbone_wires = {
+            name for name, source in (plan_sources or {}).items()
+            if source == "solver_plan" and (getattr(self, "_planned_wires", None) or {}).get(name, {}).get("symbol_pin")
+        }
+
         for net in nets_in_order:
             endpoints = list(net.endpoints)
             if not (hub_blocks and net.name in column_nets):      # with the label columns a flag on a label net rides its stub
                 self._bring_flags_within_reach(root, schematic_file, intent, net)
+            if net.kind == "power" and net.name in backbone_wires:
+                decisions.append(self._attach_backbone_symbol(
+                    root, schematic_file, intent, net, endpoints, terminal_options, routes, pending_local_connections,
+                ))
+                continue
             if net.kind in {"power", "ground"}:
                 auxiliary = [
                     endpoint

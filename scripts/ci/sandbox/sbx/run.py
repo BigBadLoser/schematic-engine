@@ -160,6 +160,8 @@ def ladder_placement(circuit: dict, fixture: str, margin: float = SHEET_MARGIN_M
     if planned is not None:
         from backend.schematic.planned_wires import placement_wires
         planned.update(placement_wires(moved, nets, wires))
+        if planned and ladder.backbone_symbol_pins():
+            planned["backbones"] = ladder.backbone_symbol_pins()
     poses = poses_from_symbols(moved, margin)
     layout = {r: {"position": p["position"], "orientation": [p["rotation"], p["mirror"]]} for r, p in sorted(poses.items())}
     return poses, layout, ladder.roles_summary(roles), note
@@ -192,6 +194,8 @@ def corpus_placement(fixture: str, libraries: Path, margin: float = SHEET_MARGIN
     if planned is not None:
         from backend.schematic.planned_wires import placement_wires
         planned.update(placement_wires(result.symbols, nets, result.wires))
+        if planned and ladder.backbone_symbol_pins():
+            planned["backbones"] = ladder.backbone_symbol_pins()
     moved = ladder.others_column(result.symbols, result.roles, nets=nets)
     poses = poses_from_symbols(moved, margin)
     layout = {r: {"position": p["position"], "orientation": [p["rotation"], p["mirror"]]} for r, p in sorted(poses.items())}
