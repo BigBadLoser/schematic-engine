@@ -17,7 +17,7 @@ So the plan draws a backbone, and the style and the build turn it into eight stu
 **A supply net is drawn as one wire carrying one power symbol (a *backbone*) when all three of these hold:**
 1. It is a positive or negative supply (never ground) with at least 2 part pins.
 2. It is a chain rail in the roles' sense: a chain net that is also a rail, meaning it is one stage's output and the next stage's input.
-3. Its pins sit on one row cluster, with at most two stragglers. The row cluster is the plan row holding most of its pins: chain parts on that row, parts hung on it, and parts hung from a host on that row. A straggler is any other pin, and every straggler must be on a part with at most 2 pins (an LED resistor, a capacitor, a test point). A multi-pin part on another row means the net reappears at another stage. In that case the net keeps symbols in step 1 and is split into several backbones in step 4.
+3. Its pins sit on one row cluster, with at most two stragglers. The row cluster is the plan row holding most of its pins: chain parts on that row, parts hung on it, and parts hung from a host on that row. A pin counts toward the cluster only where the wire runs: on a part of the row, or on a part hung on this very net. A part hung from another wire that reaches the supply by its far pin (a pull-up, a capacitor under another) is a straggler (tightened in step 2). A straggler is any other pin, and every straggler must be on a part with at most 2 pins (an LED resistor, a capacitor, a test point). A multi-pin part on another row means the net reappears at another stage. In that case the net keeps symbols in step 1 and is split into several backbones in step 4.
 
 **Every other power net keeps one symbol per pin.** This covers ground, rails that no stage passes on (op-amp supply pins, bias resistors) and one-pin feeds (VBUS). The criterion uses only the netlist, the block declarations and the plan's rows and hangs. It names no part.
 
@@ -81,7 +81,7 @@ Of the 15 supply nets with 2 or more pins, 8 are wired. The human wires all 8, t
    - A defect to expect: **D16 (piaa) and D2 (uno) sit on the row between two pins of the same backbone.** The wire must pass the diode's body, or detour around it, to reach U10/U5. That is step 2.
    - Size: 3 files, about 120 lines plus about 80 lines of tests. Risk: low (no build path touched).
 2. **Plan: blocks that only feed or only load a backbone hang from it.** A block whose input is a supply with no other pin on the sheet (VBUS) and whose output is a backbone does not sit on the row. It hangs as a column on the supply side, like the human's D16. A block with no outputs fed only by a backbone (piaa power_led) hangs below it. Files: `ladder_layout.py`, `ladder_plan.py`, about 100 lines. Risk: medium (the row grammar), but only sheets with backbones change.
-3. **Drawing.** The `direct_workflow` routing branch, `sch_attach_power_symbol`, the solver's `symbol_pin` reservation and the flag ordering. Build piaa, bms, pmod and uno, take pictures, update `expected.json` for the changed sheets. Files: `direct_workflow.py`, `mcp_extended_server.py`, `ladder_solve.py`, about 150 lines. Risk: **high**, see section 4.
+3. **Drawing. DONE 2026-12-04 (branch `backbone-drawing`; the solver reservation is NOT done, see below).** The `direct_workflow` routing branch, `sch_attach_power_symbol`, the solver's `symbol_pin` reservation and the flag ordering. Build piaa, bms, pmod and uno, take pictures, update `expected.json` for the changed sheets. Files: `direct_workflow.py`, `mcp_extended_server.py`, `ladder_solve.py`, about 150 lines. Risk: **high**, see section 4.
 4. **Splitting and extensions.**
    - A net whose pins fall on several rows becomes one backbone per row cluster, each with one symbol (tally_power's +5V/+BATT/+VIN). This needs `Connection` to carry a pin subset, or a split name such as `+5V~2` for the remainder in the solver plus a pin list for the build.
    - A one-pin tap on a backbone becomes an attachment: the tap rule in `classify` (line 617) excludes all rails today.
@@ -113,3 +113,14 @@ All six questions answered yes, as recommended: the rule may rely on the blocks'
 wired first and nets that span rows are split later; ampac's +12V stays symbols (a shared supply line is a separate later
 rule); steps 1 and 2 now, step 3 together with "the router follows the solver's wires"; the one symbol goes at the producing
 pin; negative supplies follow the same rule.
+
+## Step 3 as built (2026-12-04)
+
+Switch `KICAD_AI_SUPPLY_BACKBONE=1` only; with it unset every sheet builds as before (the 14-sheet gate is identical).
+
+- The sandbox carries `Plan.backbones` to the build: `placement.json` gains `"backbones": {net: "REF.PIN"}` (`planned_wires.backbone_symbol_pins`, set in `sbx/ladder._placements`); `planned_wires.nets_for_drawing` gives that net's plan a `symbol_pin`.
+- `DirectWorkflow._draw_planned_wires` treats a power (never ground) net whose plan has a `symbol_pin` as a wire net: its planned trunk goes in the same `sch_draw_planned_wires` write as the signal nets, and its power flags ride on that wire (`sch_attach_power_flags`, as for any planned net).
+- `DirectWorkflow._attach_backbone_symbol` then puts the ONE symbol at `symbol_pin` with `sch_add_pin_power_terminals` for that single pin (the terminal planner, short-stub rule included). There is no new `sch_attach_power_symbol` tool: the planner already finds the place next to the planned wire. A flag that found no place on the wire is wired to the net by the router.
+- A backbone net whose plan is rejected, or whose pins do not match the sheet (`tip_mismatch`: a test point the build moves after the solve), falls back to today's symbol on every pin and is listed under "fallback nets".
+- Not done: the solver's `symbol_pin` reservation. The solver refuses a pin in two nets ("pin belongs to multiple nets"), so a one-pin power net for the symbol pin cannot be added from outside; the reservation needs a model change in `ladder_solve.py` (a stub/slot reservation for one pin of a wire net, which invalidates the solver cache for every sheet). Until then the planner finds room at the producing pin; on piaa, bms and pmod it did.
+- Open: test points the roles leave in `other` are moved by the build (`others_column`) after the solve; keeping them where the plan hung them gives them no terminal room (tally_power TP16 and uno TP15 fail with no exit), so nets with such pins stay symbols (tally_power +3V3, uno +3.3V and +5V).
