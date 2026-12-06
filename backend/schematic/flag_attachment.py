@@ -49,14 +49,16 @@ class FlagPlan:
     segment: Segment
 
 
-def flag_footprint(point: Point, rotation: int, text_width_mm: float) -> Bounds:
+def flag_footprint(point: Point, rotation: int, text_width_mm: float, with_name: bool = True) -> Bounds:
     """What the flag occupies: its graphic, and its name above or below it when it stands up or hangs down.
 
     A flag that stands off a vertical wire sideways has its name moved by the field placement, so only its graphic
-    is reserved.
+    is reserved. So is it for ``with_name=False``: a flag that rides on a wire has its name hidden (``flag_edit``).
     """
     x, y = point
     dx, dy = DIRECTIONS[rotation]
+    if dy and not with_name:
+        return Bounds(x - FLAG_HALF_WIDTH_MM, min(y, y + dy * FLAG_STEM_MM), x + FLAG_HALF_WIDTH_MM, max(y, y + dy * FLAG_STEM_MM))
     if dy:
         half = max(FLAG_HALF_WIDTH_MM, text_width_mm / 2.0)
         far = FLAG_TEXT_OFFSET_MM + FLAG_TEXT_HEIGHT_MM / 2.0
@@ -98,8 +100,40 @@ def plan_flag_attachment(
     text_boxes: tuple[Bounds, ...] = (),
     grid_mm: float = 1.27,
     host_points: tuple[Point, ...] = (),
+    name_hidden: bool = False,
 ) -> FlagPlan | None:
     """The point on one of ``wires`` and the rotation for a flag there, or None when no wire has a free place.
+
+    A place that keeps room for the name wins (it is the place a flag always had). With ``name_hidden`` (a PWR_FLAG on
+    a wire has its name hidden, ``flag_edit``) the search is repeated, where there is none, with the graphic alone: a
+    short, crowded wire (a backbone between parts that stand close) still takes its flag, where it would otherwise be
+    given a pair of symbols of its own. A power symbol shows its name and does not.
+    """
+    for with_name in ((True, False) if name_hidden else (True,)):
+        found = _plan_flag_attachment(
+            wires=wires, prefer=prefer, text_width_mm=text_width_mm, foreign_bounds=foreign_bounds,
+            foreign_pin_points=foreign_pin_points, other_wires=other_wires, text_boxes=text_boxes, grid_mm=grid_mm,
+            host_points=host_points, with_name=with_name,
+        )
+        if found is not None:
+            return found
+    return None
+
+
+def _plan_flag_attachment(
+    *,
+    wires: tuple[Segment, ...],
+    prefer: Point,
+    text_width_mm: float,
+    foreign_bounds: tuple[Bounds, ...],
+    foreign_pin_points: tuple[Point, ...],
+    other_wires: tuple[Segment, ...],
+    text_boxes: tuple[Bounds, ...],
+    grid_mm: float,
+    host_points: tuple[Point, ...],
+    with_name: bool,
+) -> FlagPlan | None:
+    """One search (see ``plan_flag_attachment``); ``with_name`` keeps room for the flag's name too.
 
     ``wires`` are the wires of the net the flag marks; ``other_wires`` are all the rest. The flag may not touch any
     other symbol, pin or wire; a text box under it costs. Nearer to ``prefer`` (where the flag sits now) is better,
@@ -125,7 +159,7 @@ def plan_flag_attachment(
             if reach > MAX_FLAG_REACH_MM + 1e-6:
                 continue
             for rotation in rotations:
-                box = flag_footprint(point, rotation, text_width_mm)
+                box = flag_footprint(point, rotation, text_width_mm, with_name)
                 if any(box.overlaps(foreign) for foreign in foreign_bounds):
                     continue
                 if any(box.left <= px <= box.right and box.top <= py <= box.bottom for px, py in foreign_pin_points):

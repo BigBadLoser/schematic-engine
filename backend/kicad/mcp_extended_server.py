@@ -6279,6 +6279,7 @@ def build_extended_server(profile: str = "schematic_authoring"):
                     if item.kind == GeometryKind.PIN_ENDPOINT and item.id.endswith(":terminal")
                     and item.id[: -len(":terminal")] in hosts
                 ),
+                name_hidden=True,
             )
             if plan is None:
                 unplaced.append(reference)
