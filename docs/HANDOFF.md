@@ -158,11 +158,15 @@ two have fixes waiting, the next two a confirmed plan:
     on a backbone stays there (the sandbox's parking column had moved it); the backbone runs straight along its pins'
     row when that is cheaper; the symbol is upright only; a flag on the wire may hide its name rather than be drawn
     as a second symbol.
-  - Open before the backbone can be the default: bms_supply's parts hung on the backbone crowd each other's text. It
-    needs one solver change (a cold gate): in the hang loop of `_solve`, parts sharing a wire and side keep
-    `left(b) >= right(a) + gap + text width of a + 2.05 mm`, with text widths passed into `_solve`. Also uno is
-    longer with the switch on (826.8 against 767.0), and the solver does not yet reserve room for the backbone's
-    symbol.
+  - Open before the backbone can be the default: bms_supply has 3 field collisions with the switch on. They are one
+    text: a diode's 15 mm value lying over the backbone's junctions beside it (not the capacitors crowding each
+    other, as first diagnosed). Five attempts at giving hung parts text room inside the joint solve (branch
+    `backbone-hang-spacing`, not merged; hard rule, same-height rule, priced shortfall) each fixed bms and made
+    tally_power and uno worse, with the default state untouched: the fourth measurement of the lesson below. Do not
+    try a sixth in the joint solve. Next to try: after the solve, move only the offending hung part with everything
+    else pinned (`_solve(around=...)` in the polish), or widen the field placer's candidates for a long text. Also
+    uno is longer with the switch on (826.8 against 767.0), and the solver does not yet reserve room for the
+    backbone's symbol. Note: the solver cache key hashes `ladder_solve.py`, so even a comment edit makes the gate cold.
   - Still open from before: pmod_hv's sideways rail pin B1.4 (2 fallback nets); turn-at-pin in the polish; the
     PWR_FLAG tight against lm317's input pin; gamma_sipm's one field collision; hub blocks steps 3 and 4; block
     arrangement; bitaxe (MCP timeout).
