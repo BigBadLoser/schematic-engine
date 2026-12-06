@@ -179,6 +179,20 @@ class PoseTests(unittest.TestCase):
         self.assertEqual(moved["R1"].position, (60.96, 5.08))
         self.assertIn("chain main: V1 -> U1", ladder.roles_summary(result.roles))
 
+    def test_a_part_the_roles_leave_aside_that_the_placement_places_is_not_parked_with_the_other_parts(self):
+        # a test point hung from a supply backbone is in the plan (``hang_from_backbones``): the wire is planned to its tip
+        roles = SimpleNamespace(chains={"main": ("V1", "U1")}, attachments={}, rungs={}, feedback={}, pairs=(), other=("R1",))
+        fake_roles = SimpleNamespace(classify=lambda _intent, counts: roles)
+        placed = {"U1": Placement((12.7, 2.54), Orientation(0, "")), "V1": Placement((0.0, 0.0), Orientation(0, "")),
+                  "R1": Placement((25.4, 7.62), Orientation(0, ""))}
+        fake_layout = SimpleNamespace(ladder_layout=lambda syms, nets, found, *, text_widths: placed)
+        with mock.patch.dict(sys.modules, {"backend.schematic.ladder_roles": fake_roles, "backend.schematic.ladder_layout": fake_layout}):
+            result = ladder.ladder_pose(symbols(), [], intent())
+        self.assertEqual(set(result.roles.other), set())
+        self.assertEqual(ladder.others_column(result.symbols, result.roles), result.symbols)     # nothing is moved
+        moved = {s.reference: s for s in result.symbols}
+        self.assertEqual(moved["R1"].position, (25.4, 7.62))
+
     def test_a_part_the_layout_leaves_out_joins_the_other_parts_and_a_placed_unit_stays_where_it_was_put(self):
         roles = SimpleNamespace(chains={"main": ("V1", "U1")}, attachments={}, rungs={}, feedback={}, pairs=(), other=("R1",))
         fake_roles = SimpleNamespace(classify=lambda _intent, counts: roles)
