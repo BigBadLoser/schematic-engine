@@ -140,6 +140,32 @@ two have fixes waiting, the next two a confirmed plan:
   earlier failures; both sheets now fail in routing. uno: the re-solve from the heuristic layout is still spread (parts
   at x ~ 970 mm) and a route crosses #FLG3; work under way on branch `power-pull` (a closeness term in the objective
   for parts joined only by power nets). bitaxe: route SW crosses Q2's body; goes with the router fix below.
+- **State at the end of 2026-12-06** (the gate exits 0, 13 of 14, in the default state). Read this first; it
+  supersedes the two blocks below where they differ.
+  - **Defaults flipped 2026-12-02:** the solver's own wires (`KICAD_AI_ROUTE_FROM_PLAN`) and the wire polish
+    (`KICAD_AI_WIRE_POLISH`) are on unless set to `0`. The router draws only nets that fall back.
+    `tests/fixtures/check_all/expected.json` is recorded in this state: buck 68.6/1/0, lm317 205.7/9/0, opamp
+    233.4/5/0, ampac 299.7/11/0, bms_supply 238.8/13/0, gamma_preamp 242.6/9/0, gamma_sipm 328.9/14/0 (1 field
+    collision), piaa_power 174.0/8/1, pico_hbridge 306.1/7/2, pmod_hv 213.4/11/2 (2 fallback nets), tally_power
+    299.7/16/1, tally_timecode 369.6/18/3, uno_r4_power 767.0/27/5 (wire mm / corners / crossings).
+  - Text: a field is placed only where it is clear of wire, symbol, pin and text, with a 0.3 mm margin retry (lm317's
+    value text had landed on the regulator body). Captions keep 5.08 mm sideways and 2.54 mm vertically from each
+    other; the smallest block writes first.
+  - **Supply backbone drawing** (`KICAD_AI_SUPPLY_BACKBONE=1`, still off; `docs/specs/supply-backbone.md`, "Step 3 as
+    built" and the two sections after it). With the switch on a backbone net is drawn as a wire with its power symbol
+    standing on it, on all five backbone sheets: piaa_power 174.0/5/0, bms_supply 245.3/11/0 (3 field collisions),
+    pmod_hv 201.9/9/2 (2 fallback), tally_power 297.2/14/1, uno_r4_power 826.8/25/5. A one-pin part the solver hung
+    on a backbone stays there (the sandbox's parking column had moved it); the backbone runs straight along its pins'
+    row when that is cheaper; the symbol is upright only; a flag on the wire may hide its name rather than be drawn
+    as a second symbol.
+  - Open before the backbone can be the default: bms_supply's parts hung on the backbone crowd each other's text. It
+    needs one solver change (a cold gate): in the hang loop of `_solve`, parts sharing a wire and side keep
+    `left(b) >= right(a) + gap + text width of a + 2.05 mm`, with text widths passed into `_solve`. Also uno is
+    longer with the switch on (826.8 against 767.0), and the solver does not yet reserve room for the backbone's
+    symbol.
+  - Still open from before: pmod_hv's sideways rail pin B1.4 (2 fallback nets); turn-at-pin in the polish; the
+    PWR_FLAG tight against lm317's input pin; gamma_sipm's one field collision; hub blocks steps 3 and 4; block
+    arrangement; bitaxe (MCP timeout).
 - **State at the end of 2026-12-01** (main `ca3163b`; the gate exits 0, 13 of 14, with every switch off). Read this
   before the 2026-11-29 block below; it supersedes it for the wires strand.
   - Merged, always on: solver wire shapes (wire spacing, a feedback wire turning at a tip, a hung part under a pin of
