@@ -124,3 +124,33 @@ Switch `KICAD_AI_SUPPLY_BACKBONE=1` only; with it unset every sheet builds as be
 - A backbone net whose plan is rejected, or whose pins do not match the sheet (`tip_mismatch`: a test point the build moves after the solve), falls back to today's symbol on every pin and is listed under "fallback nets".
 - Not done: the solver's `symbol_pin` reservation. The solver refuses a pin in two nets ("pin belongs to multiple nets"), so a one-pin power net for the symbol pin cannot be added from outside; the reservation needs a model change in `ladder_solve.py` (a stub/slot reservation for one pin of a wire net, which invalidates the solver cache for every sheet). Until then the planner finds room at the producing pin; on piaa, bms and pmod it did.
 - Open: test points the roles leave in `other` are moved by the build (`others_column`) after the solve; keeping them where the plan hung them gives them no terminal room (tally_power TP16 and uno TP15 fail with no exit), so nets with such pins stay symbols (tally_power +3V3, uno +3.3V and +5V).
+
+## Test points on a backbone, as built (2026-12-06, branch `backbone-testpoints`)
+
+What moved the test points: not the build and not the page fit but the sandbox harness's `others_column`
+(`sbx/ladder.py`, called in `ladder_pose` and `sbx/run.py`). It parks every part in `roles.other` in a row below the sheet,
+because the solver places no such part. A test point on a supply rail is in `roles.other` (the tap rule excludes rails). With
+the switch on, `hang_from_backbones` hangs a test point on a backbone net as a tap, so the plan and the solver DO place it
+and the backbone's wire is planned to its tip; but `ladder_pose` still held the original roles, so the harness parked it, and
+`planned_wires.derive_translation` rejected the net as `tip_mismatch`. The test points on nets drawn as symbols (+5V on
+tally_power, VDD and VCC on uno) are not in the plan and stay parked, as before.
+
+What changed:
+- `sbx/ladder._layout` reports the one-pin `other` parts that sit on a backbone net and that the placement placed;
+  `ladder_pose` takes them out of `roles.other`, so they stay where the solver put them. Any other part stays parked (a
+  part with two pins, or one the placement placed on no backbone: gamma_preamp's C5 did change when this was wider, so it
+  is not).
+- The one symbol of a backbone stands ON the wire (`sch_attach_power_symbol`, new: the flag planner's place search, wire
+  cut at the symbol's pin, symbol standing up, near the producing pin), not on a stub from the pin; the stub crossed a
+  neighbour's ground leg on tally_power. With no free run, or a negative rail, the pin gets today's terminal.
+- Backbone symbols are placed after every other supply and ground terminal.
+- A flag that finds no place on a backbone's wire gets a terminal of its own (like a flag on a symbol net) and no longer a
+  router connection: the router does not know the planned wire and refused it as a conductor of unknown ownership (uno +5V).
+  That flag's terminal is a second +5V symbol on uno; the net is still one wire with one symbol on the circuit.
+
+Result with the switch on (wire mm / corners / crossings / fallback nets), main before to after: tally_power 294.6/16/1/1 to
+299.7/15/1/0; uno_r4_power 833.1/24/4/2 to 834.4/26/5/0; piaa_power 184.2/7/0 to 179.1/6/0; bms_supply and pmod_hv
+unchanged; the other eight sheets unchanged; the switch off is byte-for-byte today's gate. uno has one crossing more than
+switch-on before: the backbone wire R36 to D2 to U5 now exists and R38's drop crosses it (the solver planned it so; the
+switch-off sheet also has 5). The one-symbol-per-pin fallback for a single unreachable pin (option b) was not needed.
+The failure of the earlier attempt (other nets' terminals with no exit) did not reproduce.

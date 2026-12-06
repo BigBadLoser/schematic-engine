@@ -352,12 +352,19 @@ def _placements(widened: list[Any], nets: list[Any], intent: Any, roles: Any,
 
 
 def _layout(symbols: list[Any], nets: list[Any], intent: Any, roles: Any,
-            name: str = "") -> tuple[list[Any], str, Any, list[str]]:
-    """``layout_step`` and the references the placement left out (a part a partial plan found no slot for), which the caller
-    leaves where they are like the parts the roles call ``other``."""
+            name: str = "") -> tuple[list[Any], str, Any, list[str], list[str]]:
+    """``layout_step``, the references the placement left out (a part a partial plan found no slot for), which the caller
+    leaves where they are like the parts the roles call ``other``, and the one-pin ``other`` parts on a backbone that the
+    placement DID place: a test point hung from a supply backbone is in the plan (``ladder_plan.hang_from_backbones``) and so on the solver's pose, where
+    it must stay: the backbone's wire is planned to its tip, and moving it parks the part away from the wire."""
     widened = all_orientations(symbols)
     placements, note, wires = _placements(widened, nets, intent, roles, name)
-    moved, left_out = [], []
+    moved, left_out, placed_aside = [], [], []
+    # the one-pin parts that stand on a supply backbone (the net of the one pin has one): only these are kept where placed;
+    # any other part the placement places although the roles left it aside stays parked, as it always has
+    backbones = set(_BACKBONE_SYMBOL_PINS)
+    on_backbone = {ref for net in nets if net.net in backbones for ref, _pin in net.pins
+                   if sum(ref == r for n in nets for r, _p in n.pins) == 1}
     # The widened symbols are returned, not the recorded ones: the orientation the ladder chose must be in the
     # symbol's geometry for the placement model to score it.
     for symbol in widened:
@@ -365,7 +372,9 @@ def _layout(symbols: list[Any], nets: list[Any], intent: Any, roles: Any,
         moved.append(replace(symbol, position=place.position, orientation=place.orientation) if place else symbol)
         if place is None and not symbol.reference.startswith("#") and symbol.reference not in (roles.other if roles else ()):
             left_out.append(symbol.reference)
-    return moved, note, wires, left_out
+        if place is not None and symbol.reference in (roles.other if roles else ()) and symbol.reference in on_backbone:
+            placed_aside.append(symbol.reference)
+    return moved, note, wires, left_out, placed_aside
 
 
 def layout_step(symbols: list[Any], nets: list[Any], intent: Any, roles: Any,
@@ -388,13 +397,13 @@ def ladder_pose(symbols: list[Any], nets: list[Any], intent: Any, name: str = ""
     intent = expand_for(symbols, intent)
     try:
         roles = roles_for(symbols, intent)
-        moved, note, wires, left_out = _layout(symbols, nets, intent, roles, name)
+        moved, note, wires, left_out, placed_aside = _layout(symbols, nets, intent, roles, name)
         # a part the layout left out stands with the ``other`` parts, below the placed ones; a unit placeable the layout did place
         # (the power unit of an op-amp, in the supply column) stays where the layout put it
         from backend.schematic.designators import split_unit
         placed_units = {r for r in roles.other if split_unit(r)[1] is not None and r not in left_out}
-        if left_out or placed_units:
-            other = tuple(sorted({*roles.other, *left_out} - placed_units))
+        if left_out or placed_units or placed_aside:
+            other = tuple(sorted({*roles.other, *left_out} - placed_units - set(placed_aside)))
             try:
                 roles = replace(roles, other=other)
             except TypeError:          # roles that are not a dataclass (a stand-in): the same fields with the new ``other``

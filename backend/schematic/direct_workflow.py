@@ -594,24 +594,46 @@ class DirectWorkflow:
         """The one power symbol of a supply backbone, at the pin the plan names (``symbol_pin``: the producing pin), on a
         terminal the planner finds for that pin alone (``sch_add_pin_power_terminals``, short stub rule and all). The net's
         wire is already on the sheet, and so are its power flags (they ride on it, ``_draw_planned_wires``); a flag that found
-        no place is wired to the net's first pin by the router (``pending``)."""
+        no place gets a terminal of its own."""
         token = str(self._planned_wires[net.name]["symbol_pin"])
         reference, pin = token.rsplit(".", 1)
-        placed = self._write(
-            root, schematic_file, "sch_add_pin_power_terminals",
-            {"connections": [{"reference": reference, "pin": pin, "net": net.name, **({"hanging": True} if net.hangs else {})}],
-             "clearance_mm": 3.81, **terminal_options},
-        )
-        self._assert_authoring_result(f"Power symbol of backbone {net.name}", placed)
-        routes.append(placed)
-        semantic = [e for e in endpoints if not _is_authoring_auxiliary(intent, e.reference)]
-        hub = next((e for e in semantic if e.token == token), semantic[0])
-        for flag in (getattr(self, "_planned_stranded_flags", None) or {}).get(net.name, ()):
-            flag_pin = next(e.pin for e in endpoints if e.reference == flag)
-            pending.append({
-                "id": f"{net.name}:{hub.token}->{flag}.{flag_pin}", "net": net.name,
-                "ref1": hub.reference, "pin1": hub.pin, "ref2": flag, "pin2": flag_pin,
-            })
+        # The symbol stands on the wire itself, near the producing pin, where the wire has a free run for it: a stub from
+        # the pin would cross the wires of the parts around it as often as not. With no such place, the pin gets a terminal.
+        on_wire: dict[str, Any] = {}
+        if not net.hangs:
+            try:
+                on_wire = self._write(
+                    root, schematic_file, "sch_attach_power_symbol",
+                    {"net": net.name, "near": token,
+                     "hosts": [e.token for e in endpoints if not _is_authoring_auxiliary(intent, e.reference)]},
+                )
+            except Exception as error:      # no such tool, or it failed: the terminal below
+                on_wire = {"placed": False, "error": str(error)[:200]}
+            routes.append(on_wire)
+        if on_wire.get("placed") is True:
+            placed = on_wire
+        else:
+            placed = self._write(
+                root, schematic_file, "sch_add_pin_power_terminals",
+                {"connections": [{"reference": reference, "pin": pin, "net": net.name,
+                                  **({"hanging": True} if net.hangs else {})}],
+                 "clearance_mm": 3.81, **terminal_options},
+            )
+            self._assert_authoring_result(f"Power symbol of backbone {net.name}", placed)
+            routes.append(placed)
+        # A flag that found no place on the wire gets a terminal of its own, as a flag on a symbol net does: the router
+        # cannot reach it, for it knows nothing of the planned wire it would have to meet (a conductor of unknown net).
+        stranded = set((getattr(self, "_planned_stranded_flags", None) or {}).get(net.name, ()))
+        flag_pins = [e for e in endpoints if e.reference in stranded]
+        if flag_pins:
+            lonely = self._write(
+                root, schematic_file, "sch_add_pin_power_terminals",
+                {"connections": [{"reference": e.reference, "pin": e.pin, "net": net.name,
+                                  **({"hanging": True} if net.hangs else {})} for e in flag_pins],
+                 "clearance_mm": 3.81, **terminal_options},
+            )
+            self._assert_authoring_result(f"Power terminals of the flags of backbone {net.name}", lonely)
+            routes.append(lonely)
         return {
             "net": net.name, "kind": net.kind, "requested": net.routing, "selected": "backbone_wire",
             "reason": "supply_backbone", "symbol_pin": token, "endpoints": [e.token for e in endpoints],
@@ -877,9 +899,6 @@ class DirectWorkflow:
         # A label wants a straight run beside its pin and its text clear of everything; a power symbol can hang
         # from a stub that turns. So the labels get their stubs first, and the power symbols find the room that
         # is left (the MCU's UART labels stood on end because a ground symbol had taken their corridor).
-        nets_in_order = sorted(
-            intent.all_nets, key=lambda net: 0 if labelled(net) else 1 if net.kind in {"power", "ground"} else 2,
-        )
         if hub_blocks:
             columns_summary = self._add_label_columns(root, schematic_file, intent, labelled, routes)
             one_label = set(columns_summary.get("one_label_nets") or ())
@@ -891,6 +910,14 @@ class DirectWorkflow:
             name for name, source in (plan_sources or {}).items()
             if source == "solver_plan" and (getattr(self, "_planned_wires", None) or {}).get(name, {}).get("symbol_pin")
         }
+
+        # A backbone's one symbol comes after every other supply's and ground's terminals: its stub is short and can leave
+        # either way along its wire, so it takes the room they leave (first, it crossed a capacitor's ground leg).
+        nets_in_order = sorted(
+            intent.all_nets,
+            key=lambda net: 0 if labelled(net) else 2 if net.kind == "power" and net.name in backbone_wires
+            else 1 if net.kind in {"power", "ground"} else 3,
+        )
 
         for net in nets_in_order:
             endpoints = list(net.endpoints)

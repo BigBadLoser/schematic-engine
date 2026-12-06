@@ -52,6 +52,7 @@ GUARDED_WRITE_TOOLS = {
     "sch_add_text",
     "sch_place_fields",
     "sch_attach_power_flags",
+    "sch_attach_power_symbol",
     "sch_set_symbol_mirror",
     "sch_move_unit",
     "sch_align_relative_pins",

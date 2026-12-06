@@ -6156,6 +6156,64 @@ def build_extended_server(profile: str = "schematic_authoring"):
         return json.dumps({"moved": moved, "requested": len(placements)}, sort_keys=True)
 
     @server.tool()
+    async def sch_attach_power_symbol(net: str, hosts: list[str], near: str = "") -> str:
+        """Stand ONE power symbol of ``net`` on a wire of the net, pointing up, instead of on a stub of its own.
+
+        ``hosts`` are the net's pins ("REF.PIN"); ``near`` is the one the symbol should be close to (the producing pin; the
+        symbol goes within reach of it, else within reach of any host). The wire is cut at the symbol's pin because KiCad
+        joins a pin to wire ends only. The place is found as a flag's is (``backend.schematic.flag_attachment``): it keeps
+        clear of every other symbol, pin, wire and text. When there is none, nothing is written and ``placed`` is false: the
+        caller gives the pin a terminal of its own.
+        """
+        from backend.schematic.flag_attachment import plan_flag_attachment
+        from backend.schematic.flag_edit import split_wire
+        from backend.schematic.kicad_geometry import measured_scene_from_kicad, text_width_mm
+        from backend.schematic.field_placement import routing_text_obstacles
+        from backend.schematic.presentation_geometry import TEXT_KINDS, Bounds, GeometryKind
+        from backend.schematic.wire_nets import wire_network
+        from kicad_mcp.tools import schematic as schematic_tools
+
+        hosts = [str(host) for host in hosts]
+        if not hosts or not get_pin_positions("power", net, 0.0, 0.0, 0, 1):
+            return json.dumps({"placed": False, "reason": "no_library_symbol" if hosts else "no_hosts"})
+        scene, _coverage = measured_scene_from_kicad(_get_schematic_file())
+        network = wire_network(scene)
+        segment_of = {item.id: item.segment for item in scene.items
+                      if item.kind == GeometryKind.WIRE and item.segment is not None}
+        components = {network.by_pin[host] for host in hosts if host in network.by_pin}
+        own_ids = {sid for index in components for sid in network.components[index].segments}
+        if not own_ids:
+            return json.dumps({"placed": False, "reason": "no_wire"})
+        tips = {item.id[: -len(":terminal")]: (item.bounds.left, item.bounds.top) for item in scene.items
+                if item.kind == GeometryKind.PIN_ENDPOINT and item.id.endswith(":terminal")}
+        prefer = tips.get(near) or tips.get(hosts[0]) or next(iter(tips.values()))
+        plan = None
+        for wanted in ([near] if near in tips else []) + [None]:
+            plan = plan_flag_attachment(
+                wires=tuple(segment_of[sid] for sid in sorted(own_ids)),
+                prefer=prefer,
+                text_width_mm=text_width_mm(net, 1.27),
+                foreign_bounds=tuple(Bounds(*box) for box in terminal_sheet(3.81).bounds_by_ref.values()),
+                foreign_pin_points=tuple(tips.values()),
+                other_wires=tuple(segment for sid, segment in segment_of.items() if sid not in own_ids),
+                text_boxes=tuple(
+                    item.bounds for item in routing_text_obstacles(scene, bool(layout_clearances["tight_terminals"])).items
+                    if item.kind in TEXT_KINDS
+                ),
+                host_points=tuple([tips[wanted]] if wanted else [tips[h] for h in hosts if h in tips]),
+            )
+            if plan is not None:
+                break
+        if plan is None or plan.rotation != 0:        # only a symbol that stands up on a horizontal run
+            return json.dumps({"placed": False, "reason": "no_free_place"})
+        schematic_tools._transactional_write_to_schematic(
+            lambda content: split_wire(content, plan.segment, plan.point)
+        )
+        await call_checked("sch_add_power_symbol", {"name": net, "x_mm": float(plan.point[0]), "y_mm": float(plan.point[1]),
+                                                    "rotation": 0, "snap_to_grid": True})
+        return json.dumps({"placed": True, "point": [round(plan.point[0], 4), round(plan.point[1], 4)]})
+
+    @server.tool()
     def sch_attach_power_flags(flags: list[dict[str, Any]]) -> str:
         """Put each power flag on a wire of the net it marks, standing off the wire, instead of giving it symbols.
 
@@ -6240,6 +6298,7 @@ def build_extended_server(profile: str = "schematic_authoring"):
     allowed = getattr(server, "allowed_tool_names", None)
     if isinstance(allowed, set):
         allowed.add("sch_attach_power_flags")
+        allowed.add("sch_attach_power_symbol")
         allowed.add("sch_symbol_geometry")
         allowed.add("sch_set_symbol_mirror")
         allowed.add("sch_fit_to_page")
