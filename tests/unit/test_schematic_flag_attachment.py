@@ -53,6 +53,17 @@ class HiddenNameTests(unittest.TestCase):
         self.assertEqual(plan([wire]), plan([wire], name_hidden=True))
 
 
+class UprightOnlyTests(unittest.TestCase):
+    def test_a_sideways_place_nearer_a_host_does_not_outrank_an_upright_one(self):
+        wires = [((50.0, 50.0), (50.0, 60.0)), ((50.0, 60.0), (70.0, 60.0))]
+        host = (50.0, 56.0)
+        anywhere = plan(wires, host_points=(host,))
+        upright = plan(wires, host_points=(host,), upright_only=True)
+        self.assertIn(anywhere.rotation, (90, 270))     # on the vertical run, 4 mm from the host
+        self.assertEqual(upright.rotation, 0)
+        self.assertEqual(upright.point[1], 60.0)
+
+
 class FlagPlanTests(unittest.TestCase):
     def test_a_flag_goes_on_the_wire_standing_up_near_where_it_was(self):
         wire = ((10.16, 50.8), (60.96, 50.8))

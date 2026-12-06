@@ -534,6 +534,7 @@ class DirectWorkflow:
                 "net": net.name,
                 "tips": {token: list(point) for token, point in sorted(plan["tips"].items())},
                 "routes": [[list(point) for point in route] for route in plan["routes"]],
+                **({"backbone": True} if backbone else {}),
             })
         result: dict[str, Any] = {}
         if payload:

@@ -101,19 +101,21 @@ def plan_flag_attachment(
     grid_mm: float = 1.27,
     host_points: tuple[Point, ...] = (),
     name_hidden: bool = False,
+    upright_only: bool = False,
 ) -> FlagPlan | None:
     """The point on one of ``wires`` and the rotation for a flag there, or None when no wire has a free place.
 
     A place that keeps room for the name wins (it is the place a flag always had). With ``name_hidden`` (a PWR_FLAG on
     a wire has its name hidden, ``flag_edit``) the search is repeated, where there is none, with the graphic alone: a
     short, crowded wire (a backbone between parts that stand close) still takes its flag, where it would otherwise be
-    given a pair of symbols of its own. A power symbol shows its name and does not.
+    given a pair of symbols of its own. A power symbol shows its name and does not. With ``upright_only`` only the places
+    where the symbol stands up (rotation 0) are considered, so a sideways one cannot outrank them.
     """
     for with_name in ((True, False) if name_hidden else (True,)):
         found = _plan_flag_attachment(
             wires=wires, prefer=prefer, text_width_mm=text_width_mm, foreign_bounds=foreign_bounds,
             foreign_pin_points=foreign_pin_points, other_wires=other_wires, text_boxes=text_boxes, grid_mm=grid_mm,
-            host_points=host_points, with_name=with_name,
+            host_points=host_points, with_name=with_name, upright_only=upright_only,
         )
         if found is not None:
             return found
@@ -132,6 +134,7 @@ def _plan_flag_attachment(
     grid_mm: float,
     host_points: tuple[Point, ...],
     with_name: bool,
+    upright_only: bool = False,
 ) -> FlagPlan | None:
     """One search (see ``plan_flag_attachment``); ``with_name`` keeps room for the flag's name too.
 
@@ -159,6 +162,8 @@ def _plan_flag_attachment(
             if reach > MAX_FLAG_REACH_MM + 1e-6:
                 continue
             for rotation in rotations:
+                if upright_only and rotation != 0:
+                    continue
                 box = flag_footprint(point, rotation, text_width_mm, with_name)
                 if any(box.overlaps(foreign) for foreign in foreign_bounds):
                     continue

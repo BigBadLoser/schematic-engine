@@ -1480,6 +1480,7 @@ def build_extended_server(profile: str = "schematic_authoring"):
             given[name] = {
                 "tips": {str(t): (float(p[0]), float(p[1])) for t, p in entry["tips"].items()},
                 "routes": [[(float(x), float(y)) for x, y in route] for route in entry["routes"]],
+                **({"backbone": True} if entry.get("backbone") else {}),
             }
 
         def write(batch: list[tuple[str, Any]]) -> None:
@@ -6201,6 +6202,7 @@ def build_extended_server(profile: str = "schematic_authoring"):
                     if item.kind in TEXT_KINDS
                 ),
                 host_points=tuple([tips[wanted]] if wanted else [tips[h] for h in hosts if h in tips]),
+                upright_only=True,      # the best place for a symbol that does not stand up would hide an upright one
             )
             if plan is not None:
                 break

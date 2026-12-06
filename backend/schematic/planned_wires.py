@@ -438,22 +438,83 @@ def plan_drawing(nets: Mapping[str, Mapping[str, Any]], view: SheetView,
         if net in rejected:
             continue
         tips = {token: view.pins[token] for token in planned[net]}
-        segments, problem = net_segments(nets[net]["routes"], translation, tips)
-        if problem is None:
-            blocked = next((label for point, label in keep_clear
-                            if any(near_point(point, s) < KEEP_CLEAR_MM for s in segments)), None)
-            if blocked is not None:
-                problem = f"terminal_room:{blocked}"
-        if problem is None:
-            others = [s for done in accepted.values() for s in done]
-            problem, found = validate_net(net, segments, planned[net], view, others)
-            if problem is None:
-                warnings.extend(found)
-        if problem is not None:
-            rejected[net] = problem
+        shapes = [nets[net]["routes"]]
+        if nets[net].get("backbone"):
+            comb = straight_trunk(planned[net])       # a backbone may be drawn straight along its pins' row
+            if comb is not None:
+                shapes.append(comb)
+        best: tuple[float, list[Segment], list[dict[str, Any]]] | None = None
+        problem: str | None = None
+        for index, routes in enumerate(shapes):
+            segments, found_problem = net_segments(routes, translation, tips)
+            if found_problem is None:
+                blocked = next((label for point, label in keep_clear
+                                if any(near_point(point, s) < KEEP_CLEAR_MM for s in segments)), None)
+                if blocked is not None:
+                    found_problem = f"terminal_room:{blocked}"
+            found: list[dict[str, Any]] = []
+            if found_problem is None:
+                others = [s for done in accepted.values() for s in done]
+                found_problem, found = validate_net(net, segments, planned[net], view, others)
+                if found_problem is None:
+                    price = shape_price(segments, [*view.wires, *others])
+                    if best is None or price < best[0] - 1e-6:      # the solver's shape stays unless the other is cheaper
+                        best = (price, segments, found)
+            if index == 0:
+                problem = found_problem
+        if best is None:
+            rejected[net] = problem or "no_shape"
             continue
-        accepted[net] = segments
+        warnings.extend(best[2])
+        accepted[net] = best[1]
     return Drawing(translation, accepted, rejected, warnings)
+
+
+CROSSING_MM = 50.0      # what a crossing costs in wire length (the owner's price, HANDOFF)
+CORNER_MM = 2.0         # a corner breaks a tie between two shapes of the same length and crossings
+
+
+def straight_trunk(tips: Mapping[str, Point]) -> list[list[Point]] | None:
+    """A net drawn as one straight wire along the row most of its pins' tips are on, the other pins dropped to it.
+
+    The solver draws a trunk at the height of the parts hung on a net, with a leg up from each pin that stands on another
+    row (a backbone's two pins on one row, its hung capacitor a row below: a U around the capacitor). A person draws the
+    pins' row straight and drops the capacitor from it. None when no row holds two tips, or there is a tie for the row.
+    The caller judges the shape (``shape_price``, ``validate_net``) and keeps the solver's unless this one is cheaper."""
+    if len(tips) < 3:
+        return None
+    rows: dict[float, int] = {}
+    for _x, y in tips.values():
+        rows[round(y, 3)] = rows.get(round(y, 3), 0) + 1
+    top = max(rows.values())
+    chosen = [y for y, count in rows.items() if count == top]
+    if top < 2 or len(chosen) != 1:
+        return None
+    row = chosen[0]
+    xs = [x for x, _y in tips.values()]
+    routes: list[list[Point]] = [[(min(xs), row), (max(xs), row)]]
+    routes += [[(x, row), (x, y)] for x, y in sorted(tips.values()) if abs(y - row) > 5e-4]
+    return routes
+
+
+def shape_price(segments: Sequence[Segment], conductors: Iterable[Segment]) -> float:
+    """Wire length, plus ``CROSSING_MM`` for each place a segment crosses a conductor in the interior of both, plus
+    ``CORNER_MM`` for each point where exactly two segments meet at a right angle."""
+    length = sum(abs(a[0] - b[0]) + abs(a[1] - b[1]) for a, b in segments)
+    crossings = 0
+    for a, b in segments:
+        for c, d in conductors:
+            if (abs(a[0] - b[0]) < EPS) == (abs(c[0] - d[0]) < EPS):
+                continue
+            (hx1, hy), (hx2, _), (vx, vy1), (_, vy2) = (a, b, c, d) if abs(a[1] - b[1]) < EPS else (c, d, a, b)
+            if min(hx1, hx2) + NEAR_MM < vx < max(hx1, hx2) - NEAR_MM and min(vy1, vy2) + NEAR_MM < hy < max(vy1, vy2) - NEAR_MM:
+                crossings += 1
+    ends: dict[Point, list[bool]] = {}
+    for a, b in segments:
+        for end in (a, b):
+            ends.setdefault(end, []).append(abs(a[0] - b[0]) < EPS)
+    corners = sum(1 for kinds in ends.values() if len(kinds) == 2 and kinds[0] != kinds[1])
+    return length + CROSSING_MM * crossings + CORNER_MM * corners
 
 
 def draw(nets: Mapping[str, Mapping[str, Any]], view: SheetView,
