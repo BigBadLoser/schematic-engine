@@ -154,3 +154,29 @@ unchanged; the other eight sheets unchanged; the switch off is byte-for-byte tod
 switch-on before: the backbone wire R36 to D2 to U5 now exists and R38's drop crosses it (the solver planned it so; the
 switch-off sheet also has 5). The one-symbol-per-pin fallback for a single unreachable pin (option b) was not needed.
 The failure of the earlier attempt (other nets' terminals with no exit) did not reproduce.
+
+## Backbone polish, as built (2026-12-06, branch `backbone-polish`)
+
+Four picture problems with the switch on; none touched `ladder_solve.py`, `ladder_plan.py` or `placement_refinement.py`.
+
+- **Captions** (`wire_labels.plan_caption`): a caption now keeps 5.08 mm sideways and 2.54 mm above or below from the captions
+  already written (the ordinary 0.8 mm clearance only when no place keeps that), and the smallest block writes first, so a block
+  that stands inside another's extent on a rail takes the place over its own parts. Cause: piaa's Buck block spans U9..D17 and holds
+  Usb Diode's extent; captions were 0.8 mm apart and read as one phrase ("Power Led Ldo"). Changes switch-off pictures too (piaa,
+  pmod_hv, tally_power).
+- **Flag with no place on a backbone** (`flag_attachment.plan_flag_attachment(name_hidden=True)`, used by `sch_attach_power_flags`):
+  a flag on a wire has its name hidden (`flag_edit`), yet the planner reserved room for the name (4.4 mm up or down, 8.6 mm wide). When
+  no place has room for the name, a second search reserves the graphic alone. uno's +5V backbone (a 1.27 mm jog between R36, D2 and
+  U5) had none, so its flag got a terminal of its own (a second +5V symbol).
+- **Symbol search** (`upright_only`, `sch_attach_power_symbol`): the best place by reach was a sideways one (rotation 90), which the
+  tool then refused, hiding the upright places farther on the wire.
+- **pmod +5V loop** (`planned_wires.straight_trunk`, `plan_drawing`): the solver draws a net's trunk at the height of its hung parts
+  with a leg up from each pin on another row (J7.1 and L1.1 on one row, C10 a row below: a U around C10). For a backbone the
+  build also tries one straight wire along the row most pins are on with the other pins dropped to it, and keeps it where
+  `shape_price` (length, 50 mm a crossing, 2 mm a corner) is lower and `validate_net` passes. Only backbones are tried, so switch-off
+  sheets cannot change.
+- **bms output capacitors: not fixed, a solver change.** C17 and C18 hang 8.89 mm apart (body 3.8 mm plus `gap_mm` 2.54 mm plus
+  rounding to the grid); their texts need about 4.1 mm each (`text_widths` in the fixture is 4.14), plus the field placer's
+  `GAP_MM` 1.05 and `MARGIN_MM` 1.0. Required in `_solve`, in the hang loop: for hung parts sharing (wire, side), consecutive by rank,
+  `left(b) >= right(a) + gap + text_widths[a] + 2.05 mm`; and for the last of them the same room to the next body or wire on that
+  row. The solver has no text widths today (the heuristic layout takes `text_widths` and does not use them).

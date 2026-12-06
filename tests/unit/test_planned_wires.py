@@ -152,6 +152,44 @@ class ValidationTests(unittest.TestCase):
         self.assertEqual(len(drawing.warnings), 1)
 
 
+class StraightTrunkTests(unittest.TestCase):
+    TIPS = {"R1.2": (28.0, 30.0), "R2.1": (40.0, 30.0), "R3.1": (30.0, 38.0)}
+
+    def test_the_row_of_two_tips_is_the_trunk_and_the_third_drops_to_it(self):
+        routes = planned_wires.straight_trunk(self.TIPS)
+        self.assertEqual(routes, [[(28.0, 30.0), (40.0, 30.0)], [(30.0, 30.0), (30.0, 38.0)]])
+
+    def test_no_shape_without_a_row_of_two_or_with_a_tie(self):
+        self.assertIsNone(planned_wires.straight_trunk({"A.1": (0.0, 0.0), "B.1": (5.0, 5.0), "C.1": (9.0, 9.0)}))
+        self.assertIsNone(planned_wires.straight_trunk({"A.1": (0.0, 0.0), "B.1": (5.0, 0.0), "C.1": (9.0, 4.0), "D.1": (12.0, 4.0)}))
+        self.assertIsNone(planned_wires.straight_trunk({"A.1": (0.0, 0.0), "B.1": (5.0, 0.0)}))
+
+    def test_price_counts_length_crossings_and_corners(self):
+        wire = [((0.0, 0.0), (10.0, 0.0))]
+        across = [((5.0, -2.0), (5.0, 2.0))]
+        self.assertAlmostEqual(planned_wires.shape_price(wire, []), 10.0)
+        self.assertAlmostEqual(planned_wires.shape_price(wire, across), 10.0 + planned_wires.CROSSING_MM)
+        bent = [((0.0, 0.0), (10.0, 0.0)), ((10.0, 0.0), (10.0, 5.0))]
+        self.assertAlmostEqual(planned_wires.shape_price(bent, []), 15.0 + planned_wires.CORNER_MM)
+
+    def draw(self, backbone: bool) -> planned_wires.Drawing:
+        view = sheet(resistor("R1", 20, 30), resistor("R2", 40, 30), resistor("R3", 30, 38))
+        given = net(
+            {"R1.2": (28, 30), "R2.1": (40, 30), "R3.1": (30, 38)},
+            [(28, 30), (28, 38), (30, 38)], [(40, 30), (40, 44), (27, 44), (27, 38), (28, 38)],
+        )
+        return planned_wires.plan_drawing({"A": {**given, **({"backbone": True} if backbone else {})}}, view)
+
+    def test_a_backbone_is_drawn_straight_where_that_is_cheaper_and_a_signal_net_keeps_the_solvers_shape(self):
+        straight = self.draw(True)
+        self.assertEqual(straight.rejected, {})
+        length = lambda drawing: sum(abs(a[0] - b[0]) + abs(a[1] - b[1]) for a, b in drawing.accepted["A"])
+        solvers = self.draw(False)
+        self.assertEqual(solvers.rejected, {})
+        self.assertLess(length(straight), length(solvers))
+        self.assertAlmostEqual(sum(abs(a[0] - b[0]) for a, b in straight.accepted["A"] if abs(a[1] - 30) < 1e-3 and abs(b[1] - 30) < 1e-3), 12.0)
+
+
 class OneTransactionTests(unittest.TestCase):
     def test_every_accepted_net_goes_to_the_sheet_in_one_write(self):
         view = sheet(resistor("R1", 20, 30), resistor("R2", 40, 30), resistor("R3", 20, 50), resistor("R4", 40, 50))

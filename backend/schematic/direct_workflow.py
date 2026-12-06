@@ -534,6 +534,7 @@ class DirectWorkflow:
                 "net": net.name,
                 "tips": {token: list(point) for token, point in sorted(plan["tips"].items())},
                 "routes": [[list(point) for point in route] for route in plan["routes"]],
+                **({"backbone": True} if backbone else {}),
             })
         result: dict[str, Any] = {}
         if payload:
@@ -1553,6 +1554,8 @@ class DirectWorkflow:
             record["nets"].append({"net": net.name, "point": [x, y], "rotation": rotation})
 
         text_writes: list[dict[str, Any]] = []
+        captions: list[Any] = []
+        areas: list[tuple[Any, Any]] = []
         for block in (intent.blocks if part in ("captions", "both") else ()):
             members = set(block.members)
             if len(members) < 2:
@@ -1563,17 +1566,22 @@ class DirectWorkflow:
             ]
             if not boxes:
                 continue
-            area = Bounds(
+            areas.append((block, Bounds(
                 min(b.left for b in boxes), min(b.top for b in boxes), max(b.right for b in boxes), max(b.bottom for b in boxes),
-            )
+            )))
+        # the smallest block writes first: where blocks interleave on a rail, a block that stands inside another's
+        # extent takes the place over its own parts, and the wider one moves aside (the sort is stable)
+        areas.sort(key=lambda item: (item[1].right - item[1].left) * (item[1].bottom - item[1].top))
+        for block, area in areas:
             caption = (block.label or block.name).replace("_", " ").title()
             width = text_width_mm(caption, self.CAPTION_TEXT_MM)
-            point = plan_caption(area, caption, [*solid, *every_wire, *placed], width, self.CAPTION_TEXT_MM)
+            point = plan_caption(area, caption, [*solid, *every_wire, *placed], width, self.CAPTION_TEXT_MM, captions)
             if point is None:
                 record["skipped"].append({"block": block.name, "reason": "no clear place above the block"})
                 continue
             text_writes.append({"text": caption, "x_mm": point[0], "y_mm": point[1], "size_mm": self.CAPTION_TEXT_MM})
             placed.append(Bounds(point[0], point[1] - self.CAPTION_TEXT_MM, point[0] + width, point[1]))
+            captions.append(placed[-1])
             record["captions"].append({"block": block.name, "text": caption, "point": list(point)})
         try:
             if label_writes:

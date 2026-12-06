@@ -36,6 +36,34 @@ class FlagFootprintTests(unittest.TestCase):
         self.assertEqual(DIRECTIONS, {0: (0.0, -1.0), 90: (-1.0, 0.0), 180: (0.0, 1.0), 270: (1.0, 0.0)})
 
 
+class HiddenNameTests(unittest.TestCase):
+    def test_a_hidden_name_does_not_reserve_room_and_is_tried_only_when_nothing_else_fits(self):
+        wire = ((50.0, 50.0), (60.0, 50.0))
+        # a symbol 4 mm above the wire: room for the graphic (2.5 mm) but not for the name (4.4 mm)
+        above = Bounds(40.0, 40.0, 70.0, 46.0)
+        below = Bounds(40.0, 54.0, 70.0, 60.0)
+        self.assertIsNone(plan([wire], foreign_bounds=(above, below)))
+        found = plan([wire], foreign_bounds=(above, below), name_hidden=True)
+        self.assertIsNotNone(found)
+        self.assertIn(found.rotation, (0, 180))
+        self.assertEqual(flag_footprint((55.0, 50.0), 0, TEXT, with_name=False).top, 50.0 - 2.54)
+
+    def test_where_the_name_fits_the_flag_stays_where_it_always_stood(self):
+        wire = ((50.0, 50.0), (60.0, 50.0))
+        self.assertEqual(plan([wire]), plan([wire], name_hidden=True))
+
+
+class UprightOnlyTests(unittest.TestCase):
+    def test_a_sideways_place_nearer_a_host_does_not_outrank_an_upright_one(self):
+        wires = [((50.0, 50.0), (50.0, 60.0)), ((50.0, 60.0), (70.0, 60.0))]
+        host = (50.0, 56.0)
+        anywhere = plan(wires, host_points=(host,))
+        upright = plan(wires, host_points=(host,), upright_only=True)
+        self.assertIn(anywhere.rotation, (90, 270))     # on the vertical run, 4 mm from the host
+        self.assertEqual(upright.rotation, 0)
+        self.assertEqual(upright.point[1], 60.0)
+
+
 class FlagPlanTests(unittest.TestCase):
     def test_a_flag_goes_on_the_wire_standing_up_near_where_it_was(self):
         wire = ((10.16, 50.8), (60.96, 50.8))
