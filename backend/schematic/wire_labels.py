@@ -18,7 +18,8 @@ SLIDE_MM = 2.54
 CAPTION_GAP_MM = 2.54
 CAPTION_MAX_LIFTS = 6
 CAPTION_MAX_SHIFTS = 8
-CAPTION_SEPARATION_MM = 5.08   # kept between two captions: closer, and two titles on a rail read as one phrase
+CAPTION_SEPARATION_MM = 5.08   # kept between two captions side by side: closer, and two titles on a rail read as one phrase
+CAPTION_STACK_MM = 2.54        # and between two captions one above the other (a line of text and a half)
 END_MARGIN_MM = 1.27
 CLEARANCE_MM = 0.8        # kept between a written name or caption and anything else (was 0.2: texts touched)
 ROOM_MM = 2.0             # among clear places on a wire the one with the most room wins, counting up to this much
@@ -164,13 +165,14 @@ def plan_caption(
     again: at most six lifts, eight steps each way. The first clear place in that order is the nearest one to the
     block's centre.
 
-    ``captions`` are the boxes of the captions already written. They are kept ``CAPTION_SEPARATION_MM`` away (two titles
-    side by side or stacked read as one phrase, which happens where blocks interleave on a rail); only when no place
-    keeps that distance is the search repeated with the ordinary clearance, so a caption is never lost to it.
+    ``captions`` are the boxes of the captions already written. They are kept ``CAPTION_SEPARATION_MM`` away sideways and
+    ``CAPTION_STACK_MM`` above or below (two titles close together read as one phrase, which happens where blocks
+    interleave on a rail); only when no place keeps that distance is the search repeated with the ordinary clearance, so
+    a caption is never lost to it.
     """
-    for apart in ((CAPTION_SEPARATION_MM, CLEARANCE_MM) if captions else (CLEARANCE_MM,)):
+    for apart in ((CAPTION_SEPARATION_MM, CAPTION_STACK_MM), (CLEARANCE_MM, CLEARANCE_MM)):
         found = _plan_caption(block_bounds, obstacles, text_width_mm, text_height_mm, captions, apart)
-        if found is not None:
+        if found is not None or not captions:
             return found
     return None
 
@@ -181,7 +183,7 @@ def _plan_caption(
     text_width_mm: float,
     text_height_mm: float,
     captions: Sequence[Bounds],
-    apart: float,
+    apart: tuple[float, float],
 ) -> Point | None:
     centre = _snap((block_bounds.left + block_bounds.right) / 2 - text_width_mm / 2)
     shifts = [0.0]
@@ -194,6 +196,9 @@ def _plan_caption(
             if not block_bounds.left <= x + text_width_mm / 2 <= block_bounds.right:
                 continue          # a caption stays over its block
             box = Bounds(x, y - text_height_mm, x + text_width_mm, y)
-            if _clear(box, obstacles) and _clear(box, captions, apart):
+            if _clear(box, obstacles) and not any(
+                box.left < c.right + apart[0] and box.right > c.left - apart[0]
+                and box.top < c.bottom + apart[1] and box.bottom > c.top - apart[1] for c in captions
+            ):
                 return x, y
     return None

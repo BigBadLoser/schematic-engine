@@ -66,14 +66,15 @@ class PlanTests(TestCase):
         self.assertIsNone(plan_caption(block, "Buck", [Bounds(-50, -50, 50, 19)], 6.0, 2.0))
 
     def test_captions_keep_apart_and_are_not_lost_to_it(self):
-        from backend.schematic.wire_labels import CAPTION_SEPARATION_MM
+        from backend.schematic.wire_labels import CAPTION_SEPARATION_MM, CAPTION_STACK_MM
         block = Bounds(0.0, 20.0, 40.0, 40.0)
         first = plan_caption(block, "Ldo", [], 6.0, 2.0)
         written = Bounds(first[0], first[1] - 2.0, first[0] + 6.0, first[1])
         x, y = plan_caption(block, "Led", [written], 6.0, 2.0, [written])
         box = Bounds(x, y - 2.0, x + 6.0, y)
-        gap = max(box.left - written.right, written.left - box.right, box.top - written.bottom, written.top - box.bottom)
-        self.assertGreaterEqual(gap, CAPTION_SEPARATION_MM - 1e-6)
+        across = max(box.left - written.right, written.left - box.right, 0.0)
+        down = max(box.top - written.bottom, written.top - box.bottom, 0.0)
+        self.assertTrue(across >= CAPTION_SEPARATION_MM - 1e-6 or down >= CAPTION_STACK_MM - 1e-6)
         # a block too narrow for the distance still gets its caption, at the ordinary clearance
         narrow = Bounds(0.0, 20.0, 8.0, 40.0)
         near = Bounds(0.0, 12.0, 6.0, 14.0)
