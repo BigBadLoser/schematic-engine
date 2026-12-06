@@ -186,12 +186,20 @@ class PoseTests(unittest.TestCase):
         placed = {"U1": Placement((12.7, 2.54), Orientation(0, "")), "V1": Placement((0.0, 0.0), Orientation(0, "")),
                   "R1": Placement((25.4, 7.62), Orientation(0, ""))}
         fake_layout = SimpleNamespace(ladder_layout=lambda syms, nets, found, *, text_widths: placed)
-        with mock.patch.dict(sys.modules, {"backend.schematic.ladder_roles": fake_roles, "backend.schematic.ladder_layout": fake_layout}):
-            result = ladder.ladder_pose(symbols(), [], intent())
+        nets = [SimpleNamespace(net="+5V", pins=[("U1", "1"), ("R1", "1")]), SimpleNamespace(net="N2", pins=[("R1", "2"), ("U1", "2")])]
+        wide = {"backend.schematic.ladder_roles": fake_roles, "backend.schematic.ladder_layout": fake_layout}
+        with mock.patch.dict(sys.modules, wide), mock.patch.dict(ladder._BACKBONE_SYMBOL_PINS, {"+5V": "U1.1"}):
+            two_pins = ladder.ladder_pose(symbols(), nets, intent())
+        self.assertEqual(set(two_pins.roles.other), {"R1"})             # a part of two pins is parked as ever
+        nets = [SimpleNamespace(net="+5V", pins=[("U1", "1"), ("R1", "1")])]
+        with mock.patch.dict(sys.modules, wide), mock.patch.dict(ladder._BACKBONE_SYMBOL_PINS, {"+5V": "U1.1"}):
+            result = ladder.ladder_pose(symbols(), nets, intent())
         self.assertEqual(set(result.roles.other), set())
         self.assertEqual(ladder.others_column(result.symbols, result.roles), result.symbols)     # nothing is moved
         moved = {s.reference: s for s in result.symbols}
         self.assertEqual(moved["R1"].position, (25.4, 7.62))
+        with mock.patch.dict(sys.modules, wide):                          # no backbone (the switch off): parked as ever
+            self.assertEqual(set(ladder.ladder_pose(symbols(), nets, intent()).roles.other), {"R1"})
 
     def test_a_part_the_layout_leaves_out_joins_the_other_parts_and_a_placed_unit_stays_where_it_was_put(self):
         roles = SimpleNamespace(chains={"main": ("V1", "U1")}, attachments={}, rungs={}, feedback={}, pairs=(), other=("R1",))
