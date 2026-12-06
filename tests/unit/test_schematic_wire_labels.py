@@ -65,6 +65,22 @@ class PlanTests(TestCase):
         self.assertLess(lifted[1], y)
         self.assertIsNone(plan_caption(block, "Buck", [Bounds(-50, -50, 50, 19)], 6.0, 2.0))
 
+    def test_captions_keep_apart_and_are_not_lost_to_it(self):
+        from backend.schematic.wire_labels import CAPTION_SEPARATION_MM
+        block = Bounds(0.0, 20.0, 40.0, 40.0)
+        first = plan_caption(block, "Ldo", [], 6.0, 2.0)
+        written = Bounds(first[0], first[1] - 2.0, first[0] + 6.0, first[1])
+        x, y = plan_caption(block, "Led", [written], 6.0, 2.0, [written])
+        box = Bounds(x, y - 2.0, x + 6.0, y)
+        gap = max(box.left - written.right, written.left - box.right, box.top - written.bottom, written.top - box.bottom)
+        self.assertGreaterEqual(gap, CAPTION_SEPARATION_MM - 1e-6)
+        # a block too narrow for the distance still gets its caption, at the ordinary clearance
+        narrow = Bounds(0.0, 20.0, 8.0, 40.0)
+        near = Bounds(0.0, 12.0, 6.0, 14.0)
+        wall = Bounds(-50.0, -50.0, 50.0, 11.0)       # no lift above the first fits
+        got = plan_caption(narrow, "Led", [near, wall], 6.0, 2.0, [near])
+        self.assertIsNotNone(got)
+        self.assertEqual(round(got[1], 2), 17.78)
 
 class ReadabilityTests(TestCase):
     def test_a_label_on_its_own_wire_is_not_text_on_wire(self):
