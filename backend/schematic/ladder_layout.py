@@ -920,7 +920,7 @@ def _place_stacks(stacks, spans, by_ref, pins_by_net, roles, gap, record, feeder
     return out
 
 
-def _plan_blocks(by_ref, pins_by_net, roles, chains):
+def _plan_blocks(by_ref, pins_by_net, roles, chains, trace=None):
     """Order the blocks, group them into chain rows and find the blocks that hang from a control pin.
 
     Returns ``(rows, hangs, lone, stacks)``: per row the block names left to right, per row the hanging blocks as
@@ -932,7 +932,11 @@ def _plan_blocks(by_ref, pins_by_net, roles, chains):
     pin hangs from it.  Otherwise a chain's last part meeting the next chain's first orders them, then the
     single-part rule (drawn flow; a part with no direction of its own follows the block it touches), then the order
     of the roles.  Blocks follow one another on a row only when an ordering net joins the row's last block to them;
-    any other block starts a new row."""
+    any other block starts a new row.
+
+    ``trace``, when given a dict, is filled with the graph the decisions were made on (``edges``, ``links``, ``hangs``,
+    ``stacks``, ``lone``, ``fan_out``, ``part_roles``, ``rank``, ``block_of``) for read-only reports; it changes nothing
+    that is returned."""
     rails = roles.rails
     eligible: dict[str, set[str]] = defaultdict(set)
     for name, pins in pins_by_net.items():
@@ -1144,6 +1148,10 @@ def _plan_blocks(by_ref, pins_by_net, roles, chains):
             row_stacks[len(rows)] = (host, pin, net_name)
         rows.append([block])
         row_hangs.append({})
+    if trace is not None:
+        trace.update(edges={b: set(a) for b, a in edges.items()}, links=set(links), hangs=dict(hangs), stacks=dict(stacks),
+                     lone=list(lone), fan_out=set(fan_out), part_roles={r: dict(v) for r, v in part_roles.items()},
+                     rank=dict(rank), block_of=dict(block_of), rows=[list(r) for r in rows])
     return rows, row_hangs, lone, row_stacks
 
 
