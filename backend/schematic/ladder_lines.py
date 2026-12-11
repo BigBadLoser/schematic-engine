@@ -1,0 +1,394 @@
+"""A read-only report of which "one line" rules would fire on a sheet (step 1 of docs/specs/flat-main-row.md).
+
+Nothing here is used by the build path: ``line_report`` reads the block graph the planner already builds
+(``ladder_layout._plan_blocks``, through its ``trace`` argument) and says where the four rules of the design would act:
+
+1. the main line is the heaviest path of the block graph (most chain parts), when that path spans more than one of today's rows;
+2. a return block (two-pin parts only, entered from a net of the line, leaving into a non-through pin of a line part) hangs;
+3. an edge group (a connector with at most one two-pin part, joined to the line only through fan-out pins or non-through pins)
+   stands at an end of the line;
+4. two sibling branches fed by one net, each a group of today's, never rejoining, stand side by side.
+
+Every rule is stated on roles and graph structure: no circuit, part, reference or net is named anywhere.
+"""
+from __future__ import annotations
+
+from collections import defaultdict
+from collections.abc import Mapping, Sequence
+from dataclasses import dataclass, field
+
+from .hub_groups import HUB_PINS
+from .ladder_layout import _is_multi_pin, _is_one_sided, _plan_blocks, _stack_pairs, _upright
+from .placement_refinement import Connection, PlacedSymbol
+
+LINE_WIDTH_MM = 250.0          # the design's proposed limit of one line (A4 landscape's drawable width)
+_GAP_MM = 2.54
+
+
+@dataclass(frozen=True)
+class Finding:
+    rule: int
+    blocks: tuple[str, ...]
+    parts: tuple[str, ...]
+    note: str = ""
+
+
+@dataclass(frozen=True)
+class Exclusion:
+    reason: str            # rail_only, hung, stacked, return, hub, rail_join, width, branches
+    blocks: tuple[str, ...]
+    note: str = ""
+
+
+@dataclass
+class BlockGraph:
+    chains: dict[str, tuple[str, ...]]
+    nodes: tuple[str, ...]                       # blocks on a chain row: not hung, not stacked, not lone
+    edges: dict[str, set[str]]
+    links: set[tuple[str, str]]
+    rows: list[list[str]]                        # today's groups (what _plan_blocks makes a row of)
+    hangs: dict[str, tuple[str, str, str]]
+    stacks: dict[str, tuple[str, str, str]]
+    lone: tuple[str, ...]
+    fan_out: set[tuple[str, str]]
+    part_roles: dict[str, dict[str, str]]
+    rank: dict[str, int]
+    block_of: dict[str, str]
+    rails: Mapping[str, str]
+    pins_by_net: dict[str, list[tuple[str, str]]]
+    by_ref: dict[str, PlacedSymbol]
+    styles: dict[str, str] = field(default_factory=dict)
+
+    def wired(self, a: str, b: str) -> set[str]:
+        """Nets that are drawn as wires (not rails, not power symbols) and touch both blocks."""
+        out = set()
+        for name, pin_list in self.pins_by_net.items():
+            if name in self.rails or self.styles.get(name) == "power":
+                continue
+            blocks = {self.block_of.get(r) for r, _p in pin_list}
+            if a in blocks and b in blocks:
+                out.add(name)
+        return out
+
+    def neighbours(self, block: str) -> set[str]:
+        """Undirected neighbours (ordering edges and links) among the nodes."""
+        out = {b for b in self.edges.get(block, ()) if b in self.nodes}
+        out |= {a for a, afters in self.edges.items() if block in afters and a in self.nodes}
+        out |= {b for a, b in self.links if a == block} | {a for a, b in self.links if b == block}
+        return out & set(self.nodes)
+
+    def width(self, block: str) -> float:
+        total = 0.0
+        for ref in self.chains[block]:
+            geometry = _upright(self.by_ref[ref])
+            box = geometry.box if geometry is not None else None
+            total += (box[2] - box[0]) if box else 0.0
+        return total + _GAP_MM * len(self.chains[block])
+
+
+@dataclass
+class LineReport:
+    graph: BlockGraph
+    main_line: tuple[str, ...] = ()
+    findings: list[Finding] = field(default_factory=list)
+    exclusions: list[Exclusion] = field(default_factory=list)
+
+    def fired(self, rule: int) -> list[Finding]:
+        return [item for item in self.findings if item.rule == rule]
+
+
+def block_graph(symbols: Sequence[PlacedSymbol], nets: Sequence[Connection], roles) -> BlockGraph:
+    """The block graph ``ladder_layout`` plans its rows on (same preparation as ``ladder_layout``)."""
+    by_ref = {symbol.reference: symbol for symbol in symbols}
+    pins_by_net: dict[str, list[tuple[str, str]]] = defaultdict(list)
+    for net in sorted(nets, key=lambda n: n.net):
+        for ref, pin in sorted(net.pins):
+            pins_by_net[net.net].append((ref, pin))
+    chains = {block: tuple(chain) for block, chain in roles.chains.items()}
+    pair_stacks, pair_spans, pair_feeders = _stack_pairs(by_ref, pins_by_net, roles, chains)
+    stack_parts = {ref for item in pair_stacks for ref in (item.upper, item.lower)} | set(pair_spans) | set(pair_feeders)
+    chains = {block: tuple(ref for ref in chain if ref not in stack_parts) for block, chain in chains.items()}
+    chains = {block: chain for block, chain in chains.items() if chain}
+    trace: dict = {}
+    _plan_blocks(by_ref, pins_by_net, roles, chains, trace)
+    off = set(trace["hangs"]) | set(trace["stacks"]) | set(trace["lone"])
+    nodes = tuple(block for block in chains if block not in off)
+    return BlockGraph(chains, nodes, trace["edges"], trace["links"], trace["rows"], trace["hangs"], trace["stacks"],
+                      tuple(trace["lone"]), trace["fan_out"], trace["part_roles"], trace["rank"], trace["block_of"],
+                      roles.rails, dict(pins_by_net), by_ref, {net.net: net.style for net in nets})
+
+
+# ---------------------------------------------------------------------------------------------------------------------
+
+
+def _return_candidates(graph: BlockGraph) -> dict[str, list[tuple[str, str]]]:
+    """Blocks of two-pin parts only, with the ``(entry net, leaving net)`` pairs they could close a loop by: the first part
+    meets the entry net and the last part the leaving net, both nets are wires and both reach another block.  Whether the
+    leaving net closes a loop on the line is decided in ``line_report``, once the line is known."""
+    def other_blocks(net: str, block: str) -> bool:
+        return any(graph.block_of.get(r) not in (None, block) and graph.block_of[r] in graph.nodes
+                   for r, _p in graph.pins_by_net[net])
+
+    found: dict[str, list[tuple[str, str]]] = {}
+    for block in graph.nodes:
+        chain = graph.chains[block]
+        if any(_is_multi_pin(graph.by_ref[ref]) for ref in chain):
+            continue
+        for leave, leave_pins in sorted(graph.pins_by_net.items()):
+            if leave in graph.rails or graph.styles.get(leave) == "power" or chain[-1] not in {r for r, _p in leave_pins}:
+                continue
+            for entry, entry_pins in sorted(graph.pins_by_net.items()):
+                if (entry in graph.rails or graph.styles.get(entry) == "power" or entry == leave
+                        or chain[0] not in {r for r, _p in entry_pins} or not other_blocks(entry, block) or not other_blocks(leave, block)):
+                    continue
+                found.setdefault(block, []).append((entry, leave))
+    return found
+
+
+def _closes_loop(graph: BlockGraph, block: str, pairs: list[tuple[str, str]], line: tuple[str, ...]):
+    """``(entry net, leaving net, host part, host pin)`` when a pair of ``pairs`` enters on the line and leaves into a pin of
+    a line part that is not a through pin, or that stands upstream of the part the entry net meets: a wire back."""
+    index = {ref: i for i, b in enumerate(line) for ref in graph.chains[b]}
+    for entry, leave in pairs:
+        entries = [index[r] for r, _p in graph.pins_by_net[entry] if r in index and graph.block_of[r] != block]
+        if not entries:
+            continue
+        for r, p in graph.pins_by_net[leave]:
+            if r in index and graph.block_of[r] != block and (
+                    graph.part_roles.get(r, {}).get(p) == "control" or index[r] < max(entries)):
+                return entry, leave, r, p
+    return None
+
+
+def _heaviest_path(graph: BlockGraph, nodes: set[str]) -> tuple[str, ...]:
+    """The path with the most chain parts (ties: the wider total body, then the order of the roles), along ordering edges
+    forward and links either way.  A step needs a net drawn as a wire between the two blocks, and a block in the middle of
+    the path must be entered and left by different nets (a wire that forks is a bus, not a line).  Blocks are few, so
+    every simple path is tried."""
+    def forward(block: str) -> list[str]:
+        out = {b for b in graph.edges.get(block, ()) if b in nodes}
+        out |= {b for a, b in graph.links if a == block and b in nodes} | {a for a, b in graph.links if b == block and a in nodes}
+        return sorted((b for b in out if graph.wired(block, b)), key=graph.rank.get)
+
+    best: tuple = ()
+    best_key: tuple | None = None
+
+    def key(path: tuple[str, ...]) -> tuple:
+        return (-sum(len(graph.chains[b]) for b in path), -sum(graph.width(b) for b in path), tuple(graph.rank[b] for b in path))
+
+    def walk(path: tuple[str, ...]) -> None:
+        nonlocal best, best_key
+        if best_key is None or key(path) < best_key:
+            best, best_key = path, key(path)
+        for after in forward(path[-1]):
+            if after in path:
+                continue
+            if len(path) > 1:
+                into, out = graph.wired(path[-2], path[-1]), graph.wired(path[-1], after)
+                if not any(a != b for a in into for b in out):
+                    continue
+            walk((*path, after))
+
+    for start in sorted(nodes, key=graph.rank.get):
+        walk((start,))
+    return best
+
+
+def _nets_between(graph: BlockGraph, a: set[str], b: set[str]) -> list[tuple[str, list[tuple[str, str]], list[tuple[str, str]]]]:
+    """Non-rail nets that touch a part of block set ``a`` and a part of ``b``, with the pins on each side."""
+    out = []
+    for name, pin_list in sorted(graph.pins_by_net.items()):
+        if name in graph.rails or graph.styles.get(name) == "power":
+            continue
+        side_a = [(r, p) for r, p in pin_list if graph.block_of.get(r) in a]
+        side_b = [(r, p) for r, p in pin_list if graph.block_of.get(r) in b]
+        if side_a and side_b:
+            out.append((name, side_a, side_b))
+    return out
+
+
+def line_report(symbols: Sequence[PlacedSymbol], nets: Sequence[Connection], roles) -> LineReport:
+    graph = block_graph(symbols, nets, roles)
+    report = LineReport(graph)
+    nodes = set(graph.nodes)
+    row_of = {block: index for index, row in enumerate(graph.rows) for block in row}
+
+    for block in graph.lone:
+        report.exclusions.append(Exclusion("rail_only", (block,), "joined to the rest by rails alone"))
+    for block, (host, pin, net) in sorted(graph.hangs.items()):
+        report.exclusions.append(Exclusion("hung", (block,), f"feeds control pin {host}.{pin} on {net}"))
+    for block, (host, pin, net) in sorted(graph.stacks.items()):
+        report.exclusions.append(Exclusion("stacked", (block,), f"stands over pin {host}.{pin} on {net}"))
+    for block in graph.nodes:
+        for ref in graph.chains[block]:
+            if max(len(g.pins) for g in graph.by_ref[ref].geometry.values()) >= HUB_PINS:
+                report.exclusions.append(Exclusion("hub", (block,), f"{ref} has {HUB_PINS}+ pins"))
+                break
+
+    # Rule 2: a return block is found against the line that remains without it, then taken out of the graph.
+    candidates = _return_candidates(graph)
+    returns: dict[str, tuple[str, str, str, str]] = {}
+    # (latest first: a block is tested against the line that remains once the later ones that qualify are out of it)
+    for block, pairs in sorted(candidates.items(), key=lambda item: -graph.rank[item[0]]):
+        without = _heaviest_path(graph, nodes - {block} - set(returns))
+        hit = _closes_loop(graph, block, pairs, without) if without else None
+        if hit:
+            returns[block] = hit
+    # a block between the same two nets as a return (a parallel return network) is one too
+    for block, pairs in sorted(candidates.items()):
+        for other, (entry, leave, host, pin) in sorted(returns.items()):
+            if block not in returns and (entry, leave) in pairs:
+                returns[block] = (entry, leave, host, pin)
+    line_nodes = nodes - set(returns)
+    line = _heaviest_path(graph, line_nodes) if line_nodes else ()
+    report.main_line = line
+    line_blocks = set(line)
+    line_parts = {ref for block in line for ref in graph.chains[block]}
+    for block, (entry, leave, host, pin) in sorted(returns.items()):
+        report.findings.append(Finding(2, (block,), graph.chains[block],
+                                       f"enters on {entry}, leaves into {host}.{pin} on {leave}"))
+        report.exclusions.append(Exclusion("return", (block,), "hung, never in line"))
+
+    # Rule 1: the heaviest path would gather blocks that today stand in different rows.
+    if len(line) > 1 and len({row_of[b] for b in line}) > 1:
+        report.findings.append(Finding(1, line, tuple(ref for b in line for ref in graph.chains[b]),
+                                       "rows today: " + " | ".join(",".join(r) for r in graph.rows if set(r) & line_blocks)))
+
+    # Rule 3: an edge group joined to the line only by fan-out or non-through pins goes to an end of the line.
+    first_block = line[0] if line else None
+    for row in graph.rows:
+        if set(row) & line_blocks or not set(row) <= nodes or set(row) & set(returns):
+            continue
+        parts = [ref for b in row for ref in graph.chains[b]]
+        sided = [ref for ref in parts if _is_one_sided(graph.by_ref[ref])]
+        others = [ref for ref in parts if ref not in sided]
+        if not sided or len(others) > 1 or any(_is_multi_pin(graph.by_ref[ref]) for ref in others):
+            continue
+        joins = _nets_between(graph, set(row), line_blocks)
+        if not joins:
+            continue
+        weak = True
+        for name, mine, theirs in joins:
+            through = [(r, p) for r, p in theirs if (r, p) not in graph.fan_out
+                       and graph.part_roles.get(r, {}).get(p) != "control"]
+            mine_free = all((r, p) in graph.fan_out for r, p in mine)
+            # (a group that feeds a line block which is not the line's first is a side input, not the line's continuation)
+            side_input = any(graph.block_of[r] != first_block and any(graph.block_of[r] in graph.edges.get(b, ()) for b in row)
+                             for r, _p in theirs)
+            if through and not mine_free and not side_input:
+                weak = False
+        if weak:
+            touched = {graph.block_of[r] for _n, _m, theirs in joins for r, _p in theirs}
+            side = "left" if touched == {first_block} else "right"
+            report.findings.append(Finding(3, tuple(row), tuple(parts),
+                                           f"joined by {', '.join(n for n, _m, _t in joins)}; goes at the {side} end"))
+
+    # Rule 4: one net feeds two sibling branches that never rejoin, each one group of today's.
+    done: set[str] = set()
+    for source in sorted(nodes, key=graph.rank.get):
+        successors = {b for b in graph.edges.get(source, ()) if b in nodes}
+        successors |= {b for a, b in graph.links if a == source and b in nodes} | {a for a, b in graph.links if b == source and a in nodes}
+        successors -= set(returns)
+        if len(successors) < 2:
+            continue
+        before: set[str] = set()
+        todo = [source]
+        while todo:
+            current = todo.pop()
+            for a, afters in graph.edges.items():
+                if current in afters and a not in before and a in nodes:
+                    before.add(a)
+                    todo.append(a)
+        rest = nodes - {source} - before - set(returns)
+        components: list[set[str]] = []
+        for start in sorted(successors, key=graph.rank.get):
+            if any(start in c for c in components):
+                continue
+            comp, todo = {start}, [start]
+            while todo:
+                for other in graph.neighbours(todo.pop()):
+                    if other in rest and other not in comp:
+                        comp.add(other)
+                        todo.append(other)
+            components.append(comp)
+        if len(components) < 2:
+            continue
+        shared = [name for name, pin_list in sorted(graph.pins_by_net.items())
+                  if name not in graph.rails and any(graph.block_of.get(r) == source for r, _p in pin_list)
+                  and all(any(graph.block_of.get(r) in comp for r, _p in pin_list) for comp in components)
+                  and {graph.block_of.get(r) for r, _p in pin_list} <= {source}.union(*components)]
+        if not shared:
+            continue
+        label = tuple(sorted(source for source in (source,)))
+        if len(components) == 2 and all(len({row_of[b] for b in comp}) == 1 for comp in components):
+            if len({row_of[next(iter(comp))] for comp in components} | {row_of[source]}) > 1:
+                branches = tuple(b for comp in components for b in sorted(comp, key=graph.rank.get))
+                if set(branches) & done:
+                    continue
+                done |= set(branches)
+                report.findings.append(Finding(4, (source, *branches), tuple(ref for b in branches for ref in graph.chains[b]),
+                                               f"net {shared[0]} feeds {len(components)} branches: "
+                                               + " | ".join(",".join(sorted(c, key=graph.rank.get)) for c in components)))
+        else:
+            report.exclusions.append(Exclusion("branches", (source, *(b for comp in components for b in sorted(comp))),
+                                               f"{len(components)} branches or a branch of several rows stay stacked"))
+        del label
+
+    # Not-join reasons that are about the arrangement as a whole.
+    groups = [set(row) for row in graph.rows if set(row) <= nodes or set(row) & nodes]
+    parent = list(range(len(graph.rows)))
+
+    def find(i: int) -> int:
+        while parent[i] != i:
+            parent[i] = parent[parent[i]]
+            i = parent[i]
+        return i
+
+    for i, a in enumerate(graph.rows):
+        for j in range(i + 1, len(graph.rows)):
+            if _nets_between(graph, set(a), set(graph.rows[j])):
+                parent[find(i)] = find(j)
+    comps: dict[int, list[str]] = defaultdict(list)
+    for index, row in enumerate(graph.rows):
+        comps[find(index)].extend(row)
+    if len(comps) > 1:
+        report.exclusions.append(Exclusion("rail_join", tuple(b for c in comps.values() for b in c),
+                                           " / ".join(",".join(c) for c in comps.values()) + " share no non-rail net"))
+    del groups
+    estimate = sum(graph.width(b) for b in line) + 2 * _GAP_MM * max(len(line) - 1, 0)
+    if estimate > LINE_WIDTH_MM:
+        report.exclusions.append(Exclusion("width", line, f"estimated {estimate:.0f} mm exceeds {LINE_WIDTH_MM:.0f} mm"))
+    return report
+
+
+def format_report(name: str, report: LineReport) -> str:
+    graph = report.graph
+    lines = [f"== {name}"]
+    lines.append("  blocks: " + ", ".join(f"{b}[{' '.join(graph.chains[b])}]" for b in graph.chains))
+    lines.append("  rows today: " + " | ".join(",".join(r) for r in graph.rows))
+    lines.append("  edges: " + ", ".join(f"{a}>{b}" for a, afters in sorted(graph.edges.items()) for b in sorted(afters)
+                                         if a in graph.nodes and b in graph.nodes)
+                 + ("; links: " + ", ".join(f"{a}-{b}" for a, b in sorted(graph.links)) if graph.links else ""))
+    lines.append("  main line: " + (" > ".join(report.main_line) or "-"))
+    fired = sorted({f.rule for f in report.findings})
+    lines.append("  rules firing: " + (", ".join(str(r) for r in fired) or "none"))
+    for finding in report.findings:
+        lines.append(f"    rule {finding.rule}: blocks {','.join(finding.blocks)} parts {','.join(finding.parts)}  ({finding.note})")
+    for item in report.exclusions:
+        lines.append(f"    not joined [{item.reason}]: {','.join(item.blocks)}  ({item.note})")
+    return "\n".join(lines)
+
+
+def roles_from_json(data: Mapping) -> "Roles":
+    """The ``Roles`` of a fixture's ``roles`` entry (the inverse of ``ladder_fixture.roles_to_json``)."""
+    from .ladder_roles import Attachment, Feedback, Lane, Roles, Rung
+    return Roles(
+        dict(data.get("rails", {})), tuple(data.get("trunks", ())),
+        {k: tuple(v) for k, v in data.get("chains", {}).items()},
+        {k: Attachment(**v) for k, v in data.get("attachments", {}).items()},
+        {k: Rung(**v) for k, v in data.get("rungs", {}).items()},
+        {k: Feedback(**v) for k, v in data.get("feedback", {}).items()},
+        tuple(tuple(p) for p in data.get("pairs", ())), tuple(data.get("other", ())),
+        {k: Lane(**{**v, "series": tuple(v["series"]), "nets": tuple(v["nets"])}) for k, v in data.get("lanes", {}).items()},
+        tuple(data.get("chain_rails", ())),
+    )
