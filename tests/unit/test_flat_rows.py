@@ -14,7 +14,7 @@ from pathlib import Path
 from unittest import mock
 
 from backend.schematic import ladder_fixture
-from backend.schematic.ladder_lines import FLAT_RETURNS_ENV, hang_returns, roles_from_json
+from backend.schematic.ladder_lines import FLAT_RETURNS_ENV, FLAT_SPINE_ENV, hang_returns, main_line, roles_from_json
 from backend.schematic.ladder_plan import plan_and_layout
 from backend.schematic.ladder_roles import Attachment, Roles
 from backend.schematic.orientation import Orientation
@@ -132,6 +132,40 @@ class ReturnHangTests(unittest.TestCase):
         self.assertEqual((hangs["R1"].wire, hangs["R1"].host, hangs["R1"].side), ("out", "L1.2", "below"))
         self.assertEqual((hangs["R2"].wire, hangs["R2"].host, hangs["R2"].side), ("fb", "R1.2", "below"))
         self.assertEqual(after.orientations["R1"], TURNED)
+
+
+# ---------------------------------------------------------------------------------------------------------------------
+# rule 1 on a small hand-made circuit: a source feeding a short branch (two parts) and a long one (three parts)
+
+
+def forked():
+    """RA feeds RB1-RB2 and RD1-RD2-RD3 on one net: the greedy row takes the short branch (first in the roles), the
+    heaviest path the long one."""
+    lying = OrientedGeometry({"1": PinGeometry((-3.81, 0.0), LEFT), "2": PinGeometry((3.81, 0.0), RIGHT)},
+                             (-3.81, -2.54, 3.81, 2.54), (-2.54, -1.27, 2.54, 1.27))
+    symbols = [PlacedSymbol(ref, (64.0, 50.8), FLAT, {FLAT: lying}) for ref in ("RA", "RB1", "RB2", "RD1", "RD2", "RD3")]
+    nets = [Connection("x", (("RA", "2"), ("RB1", "1"), ("RD1", "1"))), Connection("b", (("RB1", "2"), ("RB2", "1"))),
+            Connection("y", (("RD1", "2"), ("RD2", "1"))), Connection("z", (("RD2", "2"), ("RD3", "1")))]
+    roles = Roles({}, (), {"a": ("RA",), "b": ("RB1", "RB2"), "d": ("RD1", "RD2", "RD3")}, {}, {}, {}, (), ())
+    return symbols, nets, roles
+
+
+class MainLineTests(unittest.TestCase):
+    def test_the_heaviest_path_is_found_only_where_it_spans_two_of_todays_rows(self):
+        self.assertEqual(main_line(*forked()), ("a", "d"))
+        symbols, nets, roles = forked()
+        chained = [*nets[:1], Connection("b", (("RB1", "2"), ("RB2", "1")))]
+        self.assertEqual(main_line(symbols[:3], chained, replace(roles, chains={"a": ("RA",), "b": ("RB1", "RB2")})), ())
+
+    def test_the_switch_makes_the_heaviest_path_the_first_row(self):
+        symbols, nets, roles = forked()
+        with mock.patch.dict(os.environ, {FLAT_SPINE_ENV: "0"}):
+            before, _ = plan_and_layout(symbols, nets, roles, text_widths={}, partial=True)
+        with mock.patch.dict(os.environ, {FLAT_SPINE_ENV: "1"}):
+            after, _ = plan_and_layout(symbols, nets, roles, text_widths={}, partial=True)
+        self.assertEqual(before.sequence, (("RA", "RB1", "RB2"), ("RD1", "RD2", "RD3")))
+        self.assertEqual(after.sequence, (("RA", "RD1", "RD2", "RD3"), ("RB1", "RB2")))
+        self.assertEqual([row.order for row in after.rows], [("RA", "RD1", "RD2", "RD3"), ("RB1", "RB2")])
 
 
 if __name__ == "__main__":

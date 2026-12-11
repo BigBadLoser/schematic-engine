@@ -222,9 +222,13 @@ def ladder_layout(
     if len(by_ref) != len(symbols):
         raise ValueError("PlacedSymbol references must be unique")
     # The one-line rules of docs/specs/flat-main-row.md, each behind its switch (off: nothing below changes).
-    if os.environ.get("KICAD_AI_FLAT_RETURNS") == "1":
+    spine: tuple[str, ...] = ()
+    if os.environ.get("KICAD_AI_FLAT_RETURNS") == "1" or os.environ.get("KICAD_AI_FLAT_SPINE") == "1":
         from . import ladder_lines
-        roles = ladder_lines.hang_returns(symbols, nets, roles)      # rule 2: a return block hangs upright
+        if os.environ.get(ladder_lines.FLAT_RETURNS_ENV) == "1":
+            roles = ladder_lines.hang_returns(symbols, nets, roles)      # rule 2: a return block hangs upright
+        if os.environ.get(ladder_lines.FLAT_SPINE_ENV) == "1":
+            spine = ladder_lines.main_line(symbols, nets, roles)         # rule 1: the heaviest path is the first row
     pins_by_net: dict[str, list[tuple[str, str]]] = defaultdict(list)
     for net in sorted(nets, key=lambda n: n.net):
         for ref, pin in sorted(net.pins):
@@ -241,7 +245,7 @@ def ladder_layout(
     stack_nets = {item.net for item in pair_stacks}
     chains = {block: tuple(ref for ref in chain if ref not in stack_parts) for block, chain in chains.items()}
     chains = {block: chain for block, chain in chains.items() if chain}
-    row_blocks, hangs_by_row, lone_blocks, stack_rows = _plan_blocks(by_ref, pins_by_net, roles, chains)
+    row_blocks, hangs_by_row, lone_blocks, stack_rows = _plan_blocks(by_ref, pins_by_net, roles, chains, spine=spine)
     group_of: dict[str, int] = {}
     for index, (blocks, hangs) in enumerate(zip(row_blocks, hangs_by_row)):
         for block in (*blocks, *hangs):
@@ -925,7 +929,7 @@ def _place_stacks(stacks, spans, by_ref, pins_by_net, roles, gap, record, feeder
     return out
 
 
-def _plan_blocks(by_ref, pins_by_net, roles, chains, trace=None):
+def _plan_blocks(by_ref, pins_by_net, roles, chains, trace=None, spine=()):
     """Order the blocks, group them into chain rows and find the blocks that hang from a control pin.
 
     Returns ``(rows, hangs, lone, stacks)``: per row the block names left to right, per row the hanging blocks as
@@ -941,7 +945,11 @@ def _plan_blocks(by_ref, pins_by_net, roles, chains, trace=None):
 
     ``trace``, when given a dict, is filled with the graph the decisions were made on (``edges``, ``links``, ``hangs``,
     ``stacks``, ``lone``, ``fan_out``, ``part_roles``, ``rank``, ``block_of``) for read-only reports; it changes nothing
-    that is returned."""
+    that is returned.
+
+    ``spine``, when given (``ladder_lines.main_line``: the heaviest path of the block graph), is the first row, its
+    blocks left to right in that order; the other blocks are grouped as above, a block joining any row whose last block
+    it follows (the spine's included)."""
     rails = roles.rails
     eligible: dict[str, set[str]] = defaultdict(set)
     for name, pins in pins_by_net.items():
@@ -1130,8 +1138,11 @@ def _plan_blocks(by_ref, pins_by_net, roles, chains, trace=None):
     related = {block: ordered(block) or any(block in pair for pair in links) for block in live}
     lone = [block for block in order if not related[block] and rail_only(block)]
     rows: list[list[str]] = []
+    spine = tuple(spine) if spine and all(block in order and block not in lone for block in spine) else ()
+    if spine:
+        rows.append(list(spine))
     for block in order:
-        if block in lone:
+        if block in lone or block in spine:
             continue
         for row in rows:
             if block in edges[row[-1]] or tuple(sorted((row[-1], block))) in links:

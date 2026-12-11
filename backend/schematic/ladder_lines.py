@@ -2,7 +2,7 @@
 
 ``line_report`` is read-only: it reads the block graph the planner already builds (``ladder_layout._plan_blocks``,
 through its ``trace`` argument) and says where the four rules of the design would act.  The planner uses the findings
-only behind switches that are off by default (``hang_returns``, rule 2, ``KICAD_AI_FLAT_RETURNS=1``).  The rules:
+only behind switches that are off by default (``hang_returns``, rule 2, ``KICAD_AI_FLAT_RETURNS=1``; ``main_line``, rule 1, ``KICAD_AI_FLAT_SPINE=1``).  The rules:
 
 1. the main line is the heaviest path of the block graph (most chain parts), when that path spans more than one of today's rows;
 2. a return block (two-pin parts only, entered from a net of the line, leaving into a non-through pin of a line part) hangs;
@@ -411,6 +411,7 @@ def roles_from_json(data: Mapping) -> "Roles":
 # what the planner does with the findings (docs/specs/flat-main-row.md steps 2 and 3, each behind its own switch)
 
 FLAT_RETURNS_ENV = "KICAD_AI_FLAT_RETURNS"     # "1": rule 2, a return block hangs upright from the line (step 2)
+FLAT_SPINE_ENV = "KICAD_AI_FLAT_SPINE"         # "1": rule 1, the main line is the heaviest path (step 3)
 
 
 def hang_returns(symbols: Sequence[PlacedSymbol], nets: Sequence[Connection], roles):
@@ -474,3 +475,10 @@ def hang_returns(symbols: Sequence[PlacedSymbol], nets: Sequence[Connection], ro
     from dataclasses import replace
     return replace(roles, chains=chains, attachments=dict(sorted(attachments.items())))
 
+
+def main_line(symbols: Sequence[PlacedSymbol], nets: Sequence[Connection], roles) -> tuple[str, ...]:
+    """Rule 1: the blocks of the heaviest path, left to right, when it gathers blocks that today stand in different
+    rows; ``()`` when it does not (today's greedy rows already hold it, or there is no path of two blocks)."""
+    report = line_report(symbols, nets, roles)
+    found = report.fired(1)
+    return found[0].blocks if found else ()
