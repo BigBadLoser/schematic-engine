@@ -180,3 +180,41 @@ Four picture problems with the switch on; none touched `ladder_solve.py`, `ladde
   `GAP_MM` 1.05 and `MARGIN_MM` 1.0. Required in `_solve`, in the hang loop: for hung parts sharing (wire, side), consecutive by rank,
   `left(b) >= right(a) + gap + text_widths[a] + 2.05 mm`; and for the last of them the same room to the next body or wire on that
   row. The solver has no text widths today (the heuristic layout takes `text_widths` and does not use them).
+
+## Text room beside backbone hangs, a repair after the solve, as built (2026-12-11, branch `text-room-repair`)
+
+The five attempts on `backbone-hang-spacing` put the rule into the joint solve and reshuffled unrelated sheets. Here the joint
+solve is untouched; the rule is used after it, in the pattern of the wire polish (`backend/schematic/ladder_wires.py`,
+`repair_text_room`, called in `sbx/ladder._placements` before the polish, only for a plan with backbones;
+`KICAD_AI_TEXT_ROOM_REPAIR=0` turns it off).
+
+- `ladder_solve.py` gains one hook and nothing else: `_REPAIR_RULE`, None in every joint solve, called inside `_solve` after the
+  anchors with the model's pieces (and a `costs` list that joins every objective at the power pull's weight). The repair sets it
+  for its pinned call only.
+- **Rule** (the branch's geometry): two parts hung above or below their wires, at least one on a backbone, side by side by gap
+  + the left part's text width (`text_widths(intent)`) + 2.05 mm, or one above the other by gap + 1.27 + 2.05 mm.
+- **Trigger, narrowed (attempt 2).** Attempt 1 repaired every pair short of the rule. With the switch on that rule finds short
+  pairs on bms, piaa (8), tally_power (1) and uno (1), and only bms has a text collision; the repair fired on tally_power
+  (accepted, TP15 moved, 297.2 to 309.9 mm) and on bms it found no placement (C17/C18, also short of the rule, cannot be spread
+  between their pinned hosts). Attempt 2 repairs a short pair only where one of its parts' text has no place at all among the
+  field placer's candidates (`field_placement`'s inner and outer rings, beside, above, below, at the tight margin 0.3 mm), clear
+  of the placed bodies, the solver's wires and the room of a power symbol (5.08 by 2.54 mm) at each pin of a power net. On the
+  five sheets that is D9 on bms alone; every text of piaa's, tally_power's and uno's short pairs has a place.
+- **Repair.** The part whose text has no place is freed, every other part pinned (`anchors=`); the rule is hard for its short
+  pairs, and every other pair with a free part may get no shorter than it was; a free part's move costs as much as wire. Then
+  at most three widenings: its neighbours on its wire; the pairs' other parts and their wire neighbours; parts whose bodies lie
+  within 4 grid steps, free to move 2 (`around=`). Accepted only when those pairs keep the rule, no pair is shorter, every text
+  that had a place still has one and the stuck one has one, and wires through a body, shorts and crossings are not higher;
+  otherwise the joint solve's placement stands, the same object.
+- **bms**: D9 alone moved down 19 grid steps (its SW drop crosses FB: rejected); no wire neighbours (same try); the pairs' other
+  parts was needed: C17 and C18 hang above the +3V3 wire instead of below it.
+
+Result with the switch on (wire mm / corners / crossings, field collisions): bms_supply 245.3/11/0, 3 to 289.6/12/0, 0;
+piaa_power 174.0/5/0, pmod_hv 201.9/9/2 (2 fallback), tally_power 297.2/14/1, uno_r4_power 826.8/25/5: unchanged (the repair
+does not fire there). The switch-off gate (full `check_all.py`, cold, 2026-12-11) matches `expected.json` on every row, 13 of 14 (bitaxe the known failure).
+
+What got worse: bms is 44 mm longer and one corner more; the output capacitors stand above the converter's row with the +3V3
+wire rising over them and coming back down to R28 (a U over the PWR_FLAG), the +3V3 symbol hangs under the wire, and the
+"Feedback" caption moved over C24 and L2. D9's value is now clear and readable. The picture trades a collision for a less usual
+shape; the owner judges. The text check is an estimate of the field placer (it knows no other text and no symbol it has not
+been told about), so it can miss a text that collides only with another text.

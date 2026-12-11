@@ -317,6 +317,19 @@ def _placements(widened: list[Any], nets: list[Any], intent: Any, roles: Any,
                                                    lambda: solved_with(None, True)[0])
             if chosen is not result:
                 result, cached = chosen, None
+        repaired = ""
+        if plan.backbones:
+            # Room for the text beside parts hung on a backbone, repaired after the solve with every other part pinned
+            # (backend/schematic/ladder_wires.py, ``repair_text_room``): nothing happens unless a short pair holds a text with no place.
+            from backend.schematic import ladder_wires
+            if ladder_wires.text_room_enabled():
+                record = {}
+                seed = (getattr(result.placements, "stats", None) or {}).get("seed")
+                better = ladder_wires.repair_text_room(plan, widened, nets, result.placements, text_widths(intent), seed=seed,
+                                                       power_pull="power pull" in str(result.status), record=record)
+                repaired = ladder_wires.text_room_note(record)
+                if better is not result.placements:
+                    result = SimpleNamespace(placements=better, status=result.status)
         polished = ""
         if os.environ.get("KICAD_AI_WIRE_POLISH", "").strip() != "0":
             # The winning placement's wires solved again with every part held and a wire-shape freedom on, kept only when
@@ -338,7 +351,7 @@ def _placements(widened: list[Any], nets: list[Any], intent: Any, roles: Any,
         if deterministic is not None:
             clocks += f"; deterministic {deterministic}"
         return (result.placements, f"solver cpsat: {result.status}" + (f" ({clocks})" if clocks else "")
-                + (" [cached]" if cached is not None else "") + polished,
+                + (" [cached]" if cached is not None else "") + repaired + polished,
                 getattr(result.placements, "wires", None) or None)
     layout = _ladder_functions()[1]
     try:
