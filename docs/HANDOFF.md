@@ -163,8 +163,14 @@ two have fixes waiting, the next two a confirmed plan:
     other, as first diagnosed). Five attempts at giving hung parts text room inside the joint solve (branch
     `backbone-hang-spacing`, not merged; hard rule, same-height rule, priced shortfall) each fixed bms and made
     tally_power and uno worse, with the default state untouched: the fourth measurement of the lesson below. Do not
-    try a sixth in the joint solve. Next to try: after the solve, move only the offending hung part with everything
-    else pinned (`_solve(around=...)` in the polish), or widen the field placer's candidates for a long text. Also
+    try a sixth in the joint solve. Merged 2026-12-11 instead: a repair after the solve
+    (`ladder_wires.repair_text_room`, `KICAD_AI_TEXT_ROOM_REPAIR=0` turns it off; runs only for a plan with
+    backbones). Where a hung part's text has no free place among the field placer's candidates, that part and the
+    other parts of its short pairs are freed, everything else is pinned, and the result is kept only if the room is
+    found and no fault count rises. It fires on bms only: 289.6/12/0, 0 field collisions (was 245.3/11/0, 3); the
+    other four backbone sheets are numerically unchanged. The bms picture is a trade: the text is clear, but the
+    output capacitors stand above the row with the +3V3 wire looping over them and the +3V3 symbol under the wire.
+    The owner has not yet judged it. Also
     uno is longer with the switch on (826.8 against 767.0), and the solver does not yet reserve room for the
     backbone's symbol. Note: the solver cache key hashes `ladder_solve.py`, so even a comment edit makes the gate cold.
   - Still open from before: pmod_hv's sideways rail pin B1.4 (2 fallback nets); turn-at-pin in the polish; the
