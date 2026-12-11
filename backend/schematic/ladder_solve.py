@@ -91,6 +91,10 @@ _VERIFY_PRUNE = False       # test every exclusion left out against every placem
 _PRUNE = False              # exclusions between things the plan keeps apart in height are not written (sound; off: it did not help, see 4b)
 _STOP_WIRE = False          # the first search ends at _WIRE_SHARE once it holds a placement (off: it did not help, see 4b)
 _WIRE_WEIGHT, _EXTENT_WEIGHT, _WARM_EXTENT_WEIGHT = 25, 2, 25   # extent: the checker's 0.08 mm of wire per mm; dearer at first
+# A line's groups stand side by side (``Plan.lines``, docs/specs/flat-main-row.md rule 3): their level rows at different
+# heights cost the difference at wire weight (_LEVEL_WEIGHT per mm) plus _STEP_MM of wire for the step (its two corners).
+_LEVEL_WEIGHT = 1
+_STEP_MM = 10.0
 _POWER_PULL_WEIGHT = 1      # per mm of the half-perimeter of the groups a power net joins: 0.04 mm of wire per mm, a twenty-fifth of a wire's pull
 _GRID = round(GRID_MM * _SCALE)
 
@@ -315,8 +319,36 @@ def _true_cost(plan, symbols, nets, positions, routes):
     cost = scorer.cost({s.reference: (s.position, s.orientation) for s in [*posed, *away]}, found={}, routes=routes)
     boxes = [scorer.world(s.reference, s.position, s.orientation)[1] for s in posed]
     extent = (max(b[2] for b in boxes) - min(b[0] for b in boxes)) + (max(b[3] for b in boxes) - min(b[1] for b in boxes))
-    return (cost.length + _CROSSING_MM * cost.crossings + _THROUGH_MM * cost.through + _SHORT_MM * cost.shorts +
-            _EXTENT_WEIGHT / _WIRE_WEIGHT * extent)
+    price = (cost.length + _CROSSING_MM * cost.crossings + _THROUGH_MM * cost.through + _SHORT_MM * cost.shorts +
+             _EXTENT_WEIGHT / _WIRE_WEIGHT * extent)
+    if getattr(plan, "lines", ()):
+        price += _level_price(plan, symbols, positions)
+    return price
+
+
+def _level_price(plan, symbols, positions):
+    """What the steps between the level rows of the plan's lines cost, in mm of wire (the objective's level term):
+    ``_LEVEL_WEIGHT`` per mm of height between two neighbouring groups' level rows plus ``_STEP_MM`` where they differ.
+    ``positions`` is each placed part's anchor in millimetres."""
+    by_ref = {s.reference: s for s in symbols}
+    rows = {row.name: row for row in plan.rows}
+
+    def height(name):
+        for ref in rows[name].order:
+            pin = plan.pins.get(ref, "")
+            pin = pin.rsplit(".", 1)[-1] if "." in pin else pin
+            if ref in positions and ref in by_ref:
+                point = by_ref[ref].geometry[plan.orientations[ref]].pins[pin].point if pin else (0.0, 0.0)
+                return positions[ref][1] + point[1]
+        return None
+
+    price = 0.0
+    for line in plan.lines:
+        heights = [height(name) for name in line.level]
+        for a, b in zip(heights, heights[1:]):
+            if a is not None and b is not None and abs(a - b) > 1e-6:
+                price += _LEVEL_WEIGHT * abs(a - b) + _STEP_MM
+    return price
 
 
 def _seed_price(plan, symbols, nets, placements):
@@ -333,8 +365,11 @@ def _seed_price(plan, symbols, nets, placements):
         others = [s.reference for s in symbols if s.reference not in placements and not s.reference.startswith("#")]
         posed = ladder_check.others_row(posed, others, nets=nets)
         c = ladder_check.counts("seed", posed, nets, {}, None, plan, placements.wires)
-        return (c.wire_mm + _CROSSING_MM * c.crossings + _THROUGH_MM * c.through + _SHORT_MM * c.short +
-                _EXTENT_WEIGHT / _WIRE_WEIGHT * (c.extent[0] + c.extent[1]))
+        price = (c.wire_mm + _CROSSING_MM * c.crossings + _THROUGH_MM * c.through + _SHORT_MM * c.short +
+                 _EXTENT_WEIGHT / _WIRE_WEIGHT * (c.extent[0] + c.extent[1]))
+        if getattr(plan, "lines", ()):
+            price += _level_price(plan, symbols, {ref: tuple(place.position) for ref, place in placements.items()})
+        return price
     except Exception:
         positions = {ref: tuple(place.position) for ref, place in placements.items()}
         return _true_cost(plan, symbols, nets, positions, placements.wires)
@@ -468,6 +503,24 @@ def _solve(plan, symbols, nets, gap_mm, pitch_mm, diagnose, anchors=None, learne
     if len({r.name for r in rows}) != len(rows):
         raise LadderInfeasible(["rows"], refs, "duplicate row name")
     bodies = {r: _body(g) for r, g in geoms.items()}
+    # Groups side by side (``Plan.lines``): row -> (line, group) and part -> (line, group). Empty without lines, and then
+    # nothing below that reads them writes anything.
+    lines = tuple(getattr(plan, "lines", ()))
+    line_rows, line_parts = {}, {}
+    for li, line in enumerate(lines):
+        for gi, (names, parts) in enumerate(zip(line.groups, line.parts)):
+            for name in names:
+                line_rows[name] = (li, gi)
+            for ref in parts:
+                if ref not in geoms:
+                    raise LadderInfeasible(["lines"], [ref], "unplanned line member")
+                line_parts[ref] = (li, gi)
+    if set(line_rows) - {r.name for r in rows}:
+        raise LadderInfeasible(["lines"], refs, "line names a row the plan does not have")
+
+    def across(a, b):
+        """Two rows (or parts) of one line in different groups: ordered across, not down."""
+        return a in line_rows and b in line_rows and line_rows[a][0] == line_rows[b][0] and line_rows[a][1] != line_rows[b][1]
     # Finite CP domains derived from input size, not a sheet size or a fixture tuning knob: along each axis
     # every part may take its own extent, a gap either side, a slot for each of its pins and a grid, and each
     # row a gap, which is more than a sheet laid out in one line needs. The tighter the domains, the tighter
@@ -1015,6 +1068,8 @@ def _solve(plan, symbols, nets, gap_mm, pitch_mm, diagnose, anchors=None, learne
                 raise LadderInfeasible(["columns"], [host[0]], "column host must face up or down")
 
     for previous, current in zip(rows, rows[1:]):
+        if lines and across(previous.name, current.name):
+            continue            # groups of one line: the order across below replaces the order down
         row_edges.append((row_index[previous.name], row_index[current.name], 0))
         # Parts sitting on a row are not parts between the rows. Their body
         # clearance is already enforced separately; intervening hangs set the
@@ -1030,6 +1085,8 @@ def _solve(plan, symbols, nets, gap_mm, pitch_mm, diagnose, anchors=None, learne
                 "row spacing", set(previous.order) | involved)
         row_edges.append((row_index[previous.name], row_index[current.name], height + 2 * gap))
     for row in rows:
+        if lines and across(row.above, row.name):
+            continue
         if row.above in row_y:
             require(row_y[row.name] >= row_y[row.above] + 2 * gap, "row stacking", row.order)
             row_edges.append((row_index[row.above], row_index[row.name], 2 * gap))
@@ -1054,6 +1111,39 @@ def _solve(plan, symbols, nets, gap_mm, pitch_mm, diagnose, anchors=None, learne
                     raise LadderInfeasible(["lanes"], [ep[0], ref], "lane part has no pin on its lane's net")
                 require(nx * (pin(near)[0] - behind) >= 2 * _GRID, "lane exit", [ep[0], ref])
                 behind = pin(far)[0]
+
+    if lines:
+        # The rows of a line stand together in the plan's order, group after group. The row before the line stands over the
+        # first row of every group, the row after it under the last row of every group (the neighbour in the plan's order
+        # is held by the row spacing above already); each group's parts stand left of the next group's.
+        def spaced(previous, current):
+            if "lane" in (previous.kind, current.kind):
+                require(row_y[current.name] >= row_y[previous.name], "row order", [*previous.order, *current.order])
+                return
+            involved = set(between[current.name, "above"]) | set(between[previous.name, "below"])
+            height = max((bodies[r][3] - bodies[r][1] for r in involved), default=0)
+            require(row_y[current.name] >= row_y[previous.name] + height + 2 * gap,
+                    "row spacing", set(previous.order) | involved)
+            row_edges.append((row_index[previous.name], row_index[current.name], height + 2 * gap))
+
+        for li, line in enumerate(lines):
+            places = sorted(row_index[name] for names in line.groups for name in names)
+            if places != list(range(places[0], places[-1] + 1)):
+                raise LadderInfeasible(["lines"], refs, "a line's rows are not together in the plan's order")
+            before = rows[places[0] - 1] if places[0] > 0 else None
+            after = rows[places[-1] + 1] if places[-1] + 1 < len(rows) else None
+            for names in line.groups:
+                first, last = min(names, key=row_index.get), max(names, key=row_index.get)
+                if before is not None and row_index[first] != places[0]:
+                    spaced(before, rows[row_index[first]])
+                if after is not None and row_index[last] != places[-1]:
+                    spaced(rows[row_index[last]], after)
+            for gi, (left_parts, right_parts) in enumerate(zip(line.parts, line.parts[1:])):
+                cut = model.NewIntVar(-limit, limit, f"line cut:{li}:{gi}")
+                for ref in left_parts:
+                    require(rect(ref)[2] + gap <= cut, "line order", [ref])
+                for ref in right_parts:
+                    require(cut + gap <= rect(ref)[0], "line order", [ref])
 
     # Same-side rail pins reserve one pitch each between a chain part and its
     # neighbour. Count by the pin's outward side; power nets never become buses.
@@ -1105,6 +1195,10 @@ def _solve(plan, symbols, nets, gap_mm, pitch_mm, diagnose, anchors=None, learne
     ordered = set()
     for order in [*(r.order for r in rows if r.kind != "lane"), *getattr(plan, "sequence", ())]:
         ordered.update(combinations([r for r in order if r in geoms], 2))
+    if lines:
+        # (parts of different groups of one line are held apart across by the line's order)
+        ordered.update((a, b) for a, b in combinations(sorted(line_parts), 2) if line_parts[a][0] == line_parts[b][0]
+                       and line_parts[a][1] != line_parts[b][1])
     ordered.update({(b, a) for a, b in ordered})
 
     implied = defaultdict(int)       # by family, the exclusions another one makes unnecessary
@@ -1864,6 +1958,18 @@ def _solve(plan, symbols, nets, gap_mm, pitch_mm, diagnose, anchors=None, learne
             low, high = extrema([vars_[r] * _GRID for r in reps], f"power pull {axis}:{name}")
             pulls.append(high - low)
 
+    level_terms = []
+    for li, line in enumerate(lines):
+        for gi, (a, b) in enumerate(zip(line.level, line.level[1:])):
+            difference = absolute(row_y[a] - row_y[b], f"line level:{li}:{gi}")
+            step = model.NewBoolVar(f"line step:{li}:{gi}")
+            model.Add(difference == 0).OnlyEnforceIf(step.Not())
+            level_terms.append(_LEVEL_WEIGHT * difference + _mm(_STEP_MM) * step)
+
+    def leveled(expression):
+        """``expression`` with the price of a line's steps, at wire weight (nothing without lines)."""
+        return expression + _WIRE_WEIGHT * sum(level_terms) if level_terms else expression
+
     def compact():
         # The first placement is searched with extent as dear as wire, so that a part nothing pulls on (one
         # whose wires end at parts the plan leaves out) is not left wherever the search puts it, a metre away.
@@ -1871,15 +1977,15 @@ def _solve(plan, symbols, nets, gap_mm, pitch_mm, diagnose, anchors=None, learne
                 _POWER_PULL_WEIGHT * sum(pulls))
 
     def wire_extent():
-        return (_WIRE_WEIGHT * (sum(lengths) + _mm(_THROUGH_MM) * sum(through_terms)) +
-                _EXTENT_WEIGHT * (right - left + bottom - top) + _POWER_PULL_WEIGHT * sum(pulls))
+        return leveled(_WIRE_WEIGHT * (sum(lengths) + _mm(_THROUGH_MM) * sum(through_terms)) +
+                       _EXTENT_WEIGHT * (right - left + bottom - top) + _POWER_PULL_WEIGHT * sum(pulls))
 
     def weighted():
         # A crossing costs _CROSSING_MM of wire (soft: never infeasible), then wire, then extent at the checker's
         # 0.08 mm of wire per mm. The tie preference follows as a polish on the optimum found.
-        return (_WIRE_WEIGHT * (sum(lengths) + _mm(_CROSSING_MM) * sum(crossing_terms) +
-                                _mm(_THROUGH_MM) * sum(through_terms)) +
-                _EXTENT_WEIGHT * (right - left + bottom - top) + _POWER_PULL_WEIGHT * sum(pulls))
+        return leveled(_WIRE_WEIGHT * (sum(lengths) + _mm(_CROSSING_MM) * sum(crossing_terms) +
+                                       _mm(_THROUGH_MM) * sum(through_terms)) +
+                       _EXTENT_WEIGHT * (right - left + bottom - top) + _POWER_PULL_WEIGHT * sum(pulls))
 
     def crossing_check(values):
         added = through_check(values)

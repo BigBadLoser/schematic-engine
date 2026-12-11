@@ -223,12 +223,16 @@ def ladder_layout(
         raise ValueError("PlacedSymbol references must be unique")
     # The one-line rules of docs/specs/flat-main-row.md, each on unless its switch is "0".
     spine: tuple[str, ...] = ()
+    edges: list = []
     if os.environ.get("KICAD_AI_FLAT_RETURNS", "").strip() != "0" or os.environ.get("KICAD_AI_FLAT_SPINE", "").strip() != "0":
         from . import ladder_lines
         if os.environ.get(ladder_lines.FLAT_RETURNS_ENV, "").strip() != "0":
             roles = ladder_lines.hang_returns(symbols, nets, roles)      # rule 2: a return block hangs upright
         if os.environ.get(ladder_lines.FLAT_SPINE_ENV, "").strip() != "0":
             spine = ladder_lines.main_line(symbols, nets, roles)         # rule 1: the heaviest path is the first row
+    if os.environ.get("KICAD_AI_FLAT_LINE", "").strip() == "1":
+        from . import ladder_lines
+        edges = ladder_lines.edge_joins(symbols, nets, roles)            # rule 3: an edge group stands at the line's end
     pins_by_net: dict[str, list[tuple[str, str]]] = defaultdict(list)
     for net in sorted(nets, key=lambda n: n.net):
         for ref, pin in sorted(net.pins):
@@ -253,6 +257,15 @@ def ladder_layout(
                 group_of[ref] = index
     if not row_blocks:
         row_blocks, hangs_by_row = [[]], [{}]
+    # Rule 3 (``KICAD_AI_FLAT_LINE=1``): an edge group that is a group of its own stands beside the group of the line part
+    # it joins, at the line's end, level with that part's row: group index -> (partner group, end, line part, own part).
+    joins: dict[int, tuple[int, str, str, str]] = {}
+    for found in edges:
+        index = next((i for i, blocks in enumerate(row_blocks) if set(blocks) == set(found.blocks)), None)
+        partner = group_of.get(found.line_part)
+        if (index is not None and partner is not None and partner < index and index not in stack_rows
+                and partner not in stack_rows and partner not in joins and found.edge_part in group_of):
+            joins[index] = (partner, found.end, found.line_part, found.edge_part)
 
     lanes = dict(getattr(roles, "lanes", None) or {})
     # a lane belongs to its hub's row: the nets along it and the parts hung on them are placed with the hub
@@ -298,6 +311,7 @@ def ladder_layout(
                 follow_sides[group_of[ref]][name, ref] = -1
 
     results: list[dict[str, Placement]] = []
+    group_records: list = []             # each group's record when a line needs its row heights (else None)
     for index, (blocks, hangs) in enumerate(zip(row_blocks, hangs_by_row)):
         sub = replace(
             roles,
@@ -317,7 +331,7 @@ def ladder_layout(
         widen: dict[str, float] = {}
         partial = False          # a plan asked for with ``record.partial`` goes on past a part with no slot, leaving it out
         for attempt in range(7):
-            attempt_record = GroupRecord() if record is not None else None
+            attempt_record = GroupRecord() if record is not None or joins else None
             try:
                 results.append(_place_group(symbols, nets, sub, blocks, hangs, text_widths=text_widths,
                                             gap_mm=gap_mm, slot_pitch_mm=slot_pitch_mm,
@@ -326,6 +340,7 @@ def ladder_layout(
                                             follow_side=follow_sides.get(index, {})))
                 if record is not None:
                     record.groups.append(attempt_record)
+                group_records.append(attempt_record)
                 break
             except _NoSlot as error:
                 if error.part is None or attempt >= 5:
@@ -348,11 +363,40 @@ def ladder_layout(
 
     placed: dict[str, Placement] = {}
     left = bottom = None
+    shifts: dict[int, tuple[float, float]] = {}
+    line_ends: dict[int, list[int]] = defaultdict(list)          # partner group -> the groups joined to it, in placing order
+
+    def row_height(index: int, ref: str) -> float | None:
+        found = [item[3] for item in group_records[index].chain_parts if item[1] == ref] if group_records[index] else []
+        return found[0] if found else None
+
     for index, group in enumerate(results):
         boxes = [box_of(ref, pl) for ref, pl in sorted(group.items())]
         if not boxes or index in stack_rows:
             continue
         group_left, group_top = min(b[0] for b in boxes), min(b[1] for b in boxes)
+        join = joins.get(index)
+        theirs = mine = None
+        if join is not None and join[0] in shifts:
+            theirs, mine = row_height(join[0], join[2]), row_height(index, join[3])
+        if theirs is not None and mine is not None:
+            # beside the line, at its end, its row level with the row of the line part it joins
+            partner, end, _line_part, _own = join
+            others = [box_of(ref, pl) for ref, pl in placed.items()]
+            dy = snap(theirs + shifts[partner][1] - mine)
+            if end == "left":
+                dx = math.floor((min(b[0] for b in others) - 2 * gap_mm - max(b[2] for b in boxes)) / GRID_MM + _EPS) * GRID_MM
+            else:
+                dx = math.ceil((max(b[2] for b in others) + 2 * gap_mm - group_left) / GRID_MM - _EPS) * GRID_MM
+            shifts[index] = (dx, dy)
+            line_ends[partner].append(index)
+            if record is not None:
+                record.offsets[index] = (dx, dy)
+            for ref, pl in group.items():
+                placed[ref] = Placement((pl.position[0] + dx, pl.position[1] + dy), pl.orientation)
+            bottom = max(bottom, max(b[3] for b in boxes) + dy)
+            left = min(left, min(b[0] for b in boxes) + dx)
+            continue
         if left is None:
             dx = dy = 0.0
             left = group_left
@@ -382,10 +426,19 @@ def ladder_layout(
             dy = math.ceil((bottom + 2 * gap_mm - group_top) / GRID_MM - _EPS) * GRID_MM
         if record is not None:
             record.offsets[index] = (dx, dy)
+        if joins:
+            shifts[index] = (dx, dy)
         for ref, pl in group.items():
             placed[ref] = Placement((pl.position[0] + dx, pl.position[1] + dy), pl.orientation)
         group_bottom = max(b[3] for b in boxes) + dy
         bottom = group_bottom if bottom is None else max(bottom, group_bottom)
+
+    if record is not None:
+        for partner, joined in sorted(line_ends.items()):
+            lefts = [index for index in joined if joins[index][1] == "left"][::-1]
+            rights = [index for index in joined if joins[index][1] != "left"]
+            groups = (*lefts, partner, *rights)
+            record.lines.append((groups, tuple(joins[joined[0]][2] if index == partner else joins[index][3] for index in groups)))
 
     # A stacked group goes over (or under) the part it feeds: the run along its top row ends beside the pin and the net
     # drops straight to it, clear of the group's bodies and of everything already placed.

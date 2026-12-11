@@ -378,3 +378,52 @@ text only). Every other sheet is a cache hit and unchanged with the switch on.
 row. Corners per 100 mm rose only because the wire is shorter with the same corners. Height stays large because the two
 decoupling capacitors (rail-only, not on any line) stand above and below; that is the block-arrangement item, not this
 rule. Every other sheet is a cache hit and unchanged with the switch on.
+
+**Step 4, rule 3 (`KICAD_AI_FLAT_LINE=1`, off by default; 4a and 4b in one switch).** Detection is `ladder_lines`'s rule 3
+as step 1 corrected it (a connector group that joins the line only through fan-out pins, or feeds a non-first line block
+as a side input). `ladder_lines.edge_joins` gives each such group with its end, the line part it joins and its own part on
+the joining net. **The end rule was changed:** the spec's "left end when every link is to the line's first block" put
+tally_timecode's output jack at the left, where the person draws it at the right (its one link, a passthrough net, is to
+the first block's jack). `line_end` now decides by the line's terminals and then by signal direction: a line that starts
+at a one-sided part (it enters the sheet through a connector) and does not end at one has its other terminal, the edge
+group, at the right; one that ends at a one-sided part and does not start at one, at the left; otherwise a group that
+feeds the line and is fed by none of it is an input (left), anything else an output (right). Both sheets get "right",
+as both human drawings have it (tally J8; pmod J5, which the person also puts at the right edge, with J7 beside it).
+
+Planner: `ladder_layout` places a joined group (a group of its own, not stacked, after its partner group) right of
+everything placed so far (left for a left join), two gaps clear, its row level with the row of the line part it joins,
+and records `LayoutRecord.lines`. `plan_from_record` writes `Plan.lines` (`Line`: per group its rows, its level row and
+its parts; JSON only when non-empty), lists a line's rows together, group after group, and links `above` only within a
+group (a line whose rows have another group's row among them is dropped). Solver (`ladder_solve._solve`, all under
+`if plan.lines`): no row spacing or stacking between rows of different groups of one line; instead one cut variable per
+pair of neighbouring groups with every body of the left group a gap left of it and every body of the right one a gap
+right of it (one hard order for another); the rows before and after the line are spaced against every group's first and
+last row; body exclusions across groups are implied and not written. Level is a price in the wire-and-extent and
+weighted objectives: `_LEVEL_WEIGHT` (1) times |Δrow_y| at wire weight plus `_STEP_MM` (10 mm) when the rows differ,
+and the same price in `_true_cost` and `_seed_price`. The checker's row-order test reads a line's groups side by side.
+Without lines every fixture's plan (four variants) and the first CP-SAT model of the two power-rail variants equal
+main's (`tests/fixtures/flat_lines/default_plans.json`, `default_models.json`, `tests/unit/test_flat_lines.py`).
+
+Gate: with the switch off all 14 rows equal `expected.json`; with it on the 12 sheets without an edge group are
+numerically identical to `expected.json` (same plan, same model), and the two that fire:
+
+| sheet | setting | wire mm | corners | crossings | fallback | body w × h | aspect | corners /100 mm | solve s |
+|---|---|---|---|---|---|---|---|---|---|
+| tally_timecode | off | 369.6 | 18 | 3 | 0 | 98.0 × 101.3 | 0.97 | 4.9 | 103 |
+| | 4a, no price | 534.7 | 20 | 1 | 0 (1 field collision) | | | | 105 |
+| | 1/mm + 5 mm a step | 543.6 | 26 | 3 | 0 | | | | 104 |
+| | **1/mm + 10 mm a step** | 509.3 | 22 | 0 | 0 | 125.7 × 103.9 | 1.21 | 4.3 | 103 |
+| pmod_hv | off | 213.4 | 11 | 2 | 2 | 76.2 × 30.2 | 2.52 | 5.2 | 7 |
+| | 4a, no price | 240.0 | 8 | 1 | 2 | | | | 7 |
+| | 1/mm + 5 mm a step | 241.3 | 10 | 1 | 2 | | | | 7 |
+| | **1/mm + 10 mm a step** | 246.4 | 9 | 2 | 2 | 101.6 × 18.8 | 5.41 | 3.7 | 8 |
+
+(human: tally 177.8 × 57.9, aspect 3.07, 1.9 corners /100 mm; pmod 213.6 × 29.7, aspect 7.19, 2.3.) Without the price the
+output jack stands 57 mm above the input jack; at 5 mm a step tally is level but tangled and pmod's J5 steps down a row.
+At 10 mm both are level. tally: the jacks stand at both ends of one band with the stage between, as the person draws
+it, and the three crossings are gone; the passthrough net runs under the stage rather than straight along the jacks' row
+(a straight run would cross the stage's ground drops), which is most of the extra wire. Height does not fall: the
+reference buffer stacked above and the bypass capacitor alone below set it (the block-arrangement item). pmod: J5 stands
+right of the converter, level; the long +HV wire from the converter back over the row to J7 is still the dominant fault
+and -HV now makes a U under the converter to J5: both are owner question 5 (rails at both ends drawn as power symbols),
+a separate step. What got worse: wire length on both (tally +140 mm, pmod +33 mm), tally corners 18 to 22.

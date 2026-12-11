@@ -7,7 +7,7 @@ behind switches that are on unless set to ``0`` (``hang_returns``, rule 2, ``KIC
 1. the main line is the heaviest path of the block graph (most chain parts), when that path spans more than one of today's rows;
 2. a return block (two-pin parts only, entered from a net of the line, leaving into a non-through pin of a line part) hangs;
 3. an edge group (a connector with at most one two-pin part, joined to the line only through fan-out pins or non-through pins)
-   stands at an end of the line;
+   stands at an end of the line (``line_end`` says which; ``edge_joins``, ``KICAD_AI_FLAT_LINE=1``, off by default);
 4. two sibling branches fed by one net, each a group of today's, never rejoining, stand side by side.
 
 Every rule is stated on roles and graph structure: no circuit, part, reference or net is named anywhere.
@@ -32,6 +32,9 @@ class Finding:
     blocks: tuple[str, ...]
     parts: tuple[str, ...]
     note: str = ""
+    end: str = ""                  # rule 3: the end of the line the group stands at ("left" or "right")
+    line_part: str = ""            # rule 3: the line's part the group is joined to (its row carries the line)
+    edge_part: str = ""            # rule 3: the group's own chain part on the joining net
 
 
 @dataclass(frozen=True)
@@ -291,10 +294,13 @@ def line_report(symbols: Sequence[PlacedSymbol], nets: Sequence[Connection], rol
             if through and not mine_free and not side_input:
                 weak = False
         if weak:
-            touched = {graph.block_of[r] for _n, _m, theirs in joins for r, _p in theirs}
-            side = "left" if touched == {first_block} else "right"
+            side = line_end(graph, line, row)
+            place = {ref: (i, k) for i, b in enumerate(line) for k, ref in enumerate(graph.chains[b])}
+            touched = sorted({r for _n, _m, theirs in joins for r, _p in theirs if r in place}, key=place.get)
+            own = [ref for ref in parts if any(r == ref for _n, mine, _t in joins for r, _p in mine)] or parts
             report.findings.append(Finding(3, tuple(row), tuple(parts),
-                                           f"joined by {', '.join(n for n, _m, _t in joins)}; goes at the {side} end"))
+                                           f"joined by {', '.join(n for n, _m, _t in joins)}; goes at the {side} end",
+                                           side, (touched[-1] if side == "right" else touched[0]) if touched else "", own[0]))
 
     # Rule 4: one net feeds two sibling branches that never rejoin, each one group of today's.
     done: set[str] = set()
@@ -374,6 +380,26 @@ def line_report(symbols: Sequence[PlacedSymbol], nets: Sequence[Connection], rol
     return report
 
 
+def line_end(graph: BlockGraph, line: tuple[str, ...], row: Sequence[str]) -> str:
+    """Rule 3: the end of the line an edge group stands at, by the line's terminals and its signal direction.
+
+    A line reads left to right from its input.  When the line starts at a one-sided part (it enters the sheet through a
+    connector at its left end) and does not end at one, its other terminal is the edge group: the right end.  When it ends
+    at a one-sided part and does not start at one, the left end.  Otherwise by the ordering edges between the group and
+    the line: a group that feeds the line and is fed by none of it is an input (left), anything else an output (right).
+    (Not by which line block the group touches: a connector pair joined by a passthrough net touches the line's first
+    block, and its second connector is still the line's output.)"""
+    if not line:
+        return "right"
+    starts = _is_one_sided(graph.by_ref[graph.chains[line[0]][0]])
+    ends = _is_one_sided(graph.by_ref[graph.chains[line[-1]][-1]])
+    if starts != ends:
+        return "right" if starts else "left"
+    feeds = any(b in graph.edges.get(a, ()) for a in row for b in line)
+    fed = any(a in graph.edges.get(b, ()) for a in row for b in line)
+    return "left" if feeds and not fed else "right"
+
+
 def format_report(name: str, report: LineReport) -> str:
     graph = report.graph
     lines = [f"== {name}"]
@@ -412,6 +438,7 @@ def roles_from_json(data: Mapping) -> "Roles":
 
 FLAT_RETURNS_ENV = "KICAD_AI_FLAT_RETURNS"     # not "0": rule 2, a return block hangs upright from the line (step 2)
 FLAT_SPINE_ENV = "KICAD_AI_FLAT_SPINE"         # not "0": rule 1, the main line is the heaviest path (step 3)
+FLAT_LINE_ENV = "KICAD_AI_FLAT_LINE"           # "1": rule 3, an edge group stands at the line's end (step 4; off by default)
 
 
 def hang_returns(symbols: Sequence[PlacedSymbol], nets: Sequence[Connection], roles):
@@ -482,3 +509,10 @@ def main_line(symbols: Sequence[PlacedSymbol], nets: Sequence[Connection], roles
     report = line_report(symbols, nets, roles)
     found = report.fired(1)
     return found[0].blocks if found else ()
+
+
+def edge_joins(symbols: Sequence[PlacedSymbol], nets: Sequence[Connection], roles) -> list[Finding]:
+    """Rule 3: the edge groups to stand at an end of the line, each with its end, the line part it joins (whose chain
+    row carries the line) and its own part on the joining net.  A finding with no line part (a group joined only to a
+    part that is on no chain) is left out."""
+    return [found for found in line_report(symbols, nets, roles).fired(3) if found.line_part and found.edge_part]
