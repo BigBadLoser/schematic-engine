@@ -55,13 +55,13 @@
  },
  "corpus_pmod_hv": {
   "built": true,
-  "corners": 11,
+  "corners": 9,
   "crossings": 2,
   "field_collisions": 0,
   "netlist": "PASS",
   "shorts": 0,
   "throughs": 0,
-  "wire_mm": 213.36
+  "wire_mm": 246.38
  },
  "corpus_tally_power": {
   "built": true,
@@ -75,13 +75,13 @@
  },
  "corpus_tally_timecode": {
   "built": true,
-  "corners": 18,
-  "crossings": 3,
+  "corners": 22,
+  "crossings": 0,
   "field_collisions": 0,
   "netlist": "PASS",
   "shorts": 0,
   "throughs": 0,
-  "wire_mm": 369.57
+  "wire_mm": 509.272
  },
  "corpus_uno_r4_power": {
   "built": true,

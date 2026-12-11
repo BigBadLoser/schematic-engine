@@ -156,8 +156,13 @@ two have fixes waiting, the next two a confirmed plan:
     before). Corners 149 to 128, crossings 14 to 11 over 13 sheets, gamma_sipm, bms and pmod better; uno (a 100 mm
     gap) and tally_timecode (jacks tangled) worse; height does not move. Re-run on top of rules 3 and 4. Its commits
     carry a wrong co-author line: squash on merge.
-  - **Next:** rules 3 and 4 (`Plan.lines`, groups of one line side by side in the solver, level as a price; a
-    solver edit, cold gate), then the prices again, then the backbone default.
+  - **Rule 3 merged and on by default** (`KICAD_AI_FLAT_LINE`, `0` turns it off; `Plan.lines`, groups of one line
+    keep a hard left-to-right order in the solver, level is a price of 1 per mm plus 10 mm a step). An edge
+    connector stands at the end of the main line: tally_timecode 369.6/18/3 to 509.3/22/0 (jacks at both ends,
+    level), pmod_hv 213.4/11/2 to 246.4/9/2 (output connector right of the converter). No other sheet moves.
+  - **Next:** the bend and height prices again on top of this; pmod_hv's +HV wire looping over the row (owner
+    question 5: a rail with pins at both ends of a line drawn as power symbols); rule 4 (sibling branches,
+    demo_opamp); then the backbone default.
   - Text-room repair after the solve merged 2026-12-11 (see the block below).
 - **State at the end of 2026-12-06** (the gate exits 0, 13 of 14, in the default state). Read this first; it
   supersedes the two blocks below where they differ.
