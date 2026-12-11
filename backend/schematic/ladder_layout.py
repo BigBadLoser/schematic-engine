@@ -13,6 +13,7 @@ chip's sides read as a list of its functions.
 from __future__ import annotations
 
 import math
+import os
 from collections import defaultdict
 from dataclasses import replace
 from collections.abc import Mapping, Sequence
@@ -220,6 +221,10 @@ def ladder_layout(
     by_ref = {symbol.reference: symbol for symbol in symbols}
     if len(by_ref) != len(symbols):
         raise ValueError("PlacedSymbol references must be unique")
+    # The one-line rules of docs/specs/flat-main-row.md, each behind its switch (off: nothing below changes).
+    if os.environ.get("KICAD_AI_FLAT_RETURNS") == "1":
+        from . import ladder_lines
+        roles = ladder_lines.hang_returns(symbols, nets, roles)      # rule 2: a return block hangs upright
     pins_by_net: dict[str, list[tuple[str, str]]] = defaultdict(list)
     for net in sorted(nets, key=lambda n: n.net):
         for ref, pin in sorted(net.pins):

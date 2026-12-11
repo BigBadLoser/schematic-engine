@@ -1,0 +1,9274 @@
+{
+"amp/backbones": {
+"columns": [
+{
+"order": [
+"V3"
+],
+"orientations": [
+{
+"mirror": "",
+"rotation": 0
+}
+],
+"pin": ""
+}
+],
+"hangs": [
+{
+"host": "L2.2",
+"orientation": {
+"mirror": "",
+"rotation": 0
+},
+"rank": 0,
+"reference": "C3",
+"side": "below",
+"wire": "N_C3_1"
+},
+{
+"host": "C4.2",
+"orientation": {
+"mirror": "",
+"rotation": 0
+},
+"rank": 0,
+"reference": "R1",
+"side": "above",
+"wire": "N_C4_2"
+},
+{
+"host": "Q1.3",
+"orientation": {
+"mirror": "",
+"rotation": 0
+},
+"rank": 0,
+"reference": "R8",
+"side": "below",
+"wire": "N_Q1_3"
+},
+{
+"host": "Q2.1",
+"orientation": {
+"mirror": "",
+"rotation": 0
+},
+"rank": 0,
+"reference": "R4",
+"side": "above",
+"wire": "N_Q2_1"
+},
+{
+"host": "Q2.3",
+"orientation": {
+"mirror": "",
+"rotation": 0
+},
+"rank": 0,
+"reference": "R10",
+"side": "below",
+"wire": "N_Q2_3"
+},
+{
+"host": "Q3.2",
+"orientation": {
+"mirror": "",
+"rotation": 0
+},
+"rank": 0,
+"reference": "R6",
+"side": "above",
+"wire": "N_Q3_2"
+},
+{
+"host": "Q3.2",
+"orientation": {
+"mirror": "",
+"rotation": 0
+},
+"rank": 0,
+"reference": "R11",
+"side": "below",
+"wire": "N_Q3_2"
+},
+{
+"host": "Q3.1",
+"orientation": {
+"mirror": "",
+"rotation": 0
+},
+"rank": 0,
+"reference": "R5",
+"side": "above",
+"wire": "VBASE"
+},
+{
+"host": "Q3.1",
+"orientation": {
+"mirror": "",
+"rotation": 0
+},
+"rank": 0,
+"reference": "C2",
+"side": "below",
+"wire": "VBASE"
+},
+{
+"host": "Q2.2",
+"orientation": {
+"mirror": "",
+"rotation": 0
+},
+"rank": 0,
+"reference": "R3",
+"side": "above",
+"wire": "VIN"
+},
+{
+"host": "Q2.2",
+"orientation": {
+"mirror": "",
+"rotation": 0
+},
+"rank": 0,
+"reference": "R9",
+"side": "below",
+"wire": "VIN"
+}
+],
+"orientations": {
+"C1": {
+"mirror": "",
+"rotation": 270
+},
+"C2": {
+"mirror": "",
+"rotation": 0
+},
+"C3": {
+"mirror": "",
+"rotation": 0
+},
+"C4": {
+"mirror": "",
+"rotation": 270
+},
+"L1": {
+"mirror": "",
+"rotation": 180
+},
+"L2": {
+"mirror": "",
+"rotation": 0
+},
+"Q1": {
+"mirror": "",
+"rotation": 0
+},
+"Q2": {
+"mirror": "",
+"rotation": 0
+},
+"Q3": {
+"mirror": "y",
+"rotation": 0
+},
+"R1": {
+"mirror": "",
+"rotation": 0
+},
+"R10": {
+"mirror": "",
+"rotation": 0
+},
+"R11": {
+"mirror": "",
+"rotation": 0
+},
+"R12": {
+"mirror": "",
+"rotation": 180
+},
+"R2": {
+"mirror": "",
+"rotation": 0
+},
+"R3": {
+"mirror": "",
+"rotation": 0
+},
+"R4": {
+"mirror": "",
+"rotation": 0
+},
+"R5": {
+"mirror": "",
+"rotation": 0
+},
+"R6": {
+"mirror": "",
+"rotation": 0
+},
+"R7": {
+"mirror": "",
+"rotation": 180
+},
+"R8": {
+"mirror": "",
+"rotation": 0
+},
+"R9": {
+"mirror": "",
+"rotation": 0
+},
+"V1": {
+"mirror": "",
+"rotation": 0
+},
+"V3": {
+"mirror": "",
+"rotation": 0
+}
+},
+"pins": {
+"C1": "2",
+"C4": "1",
+"Q1": "2",
+"Q2": "2",
+"Q3": "2",
+"V1": "1"
+},
+"rows": [
+{
+"above": null,
+"kind": "chain",
+"name": "collector_network#0",
+"order": [
+"C4"
+]
+},
+{
+"above": "collector_network#0",
+"kind": "trunk",
+"name": "N_C4_2",
+"order": []
+},
+{
+"above": "N_C4_2",
+"kind": "side",
+"name": "VBASE",
+"order": []
+},
+{
+"above": "VBASE",
+"kind": "chain",
+"name": "source#0",
+"order": [
+"V1",
+"C1",
+"Q2",
+"Q3",
+"Q1"
+]
+},
+{
+"above": "source#0",
+"kind": "trunk",
+"name": "N_Q1_3",
+"order": []
+},
+{
+"above": "N_Q1_3",
+"kind": "trunk",
+"name": "N_L2_1",
+"order": []
+},
+{
+"above": "N_L2_1",
+"kind": "trunk",
+"name": "N_C3_1",
+"order": []
+}
+],
+"sequence": [
+[
+"V1",
+"C1",
+"Q2",
+"Q3",
+"Q1"
+],
+[
+"C4"
+]
+],
+"spans": [
+{
+"from_wire": "VOUT",
+"orientation": {
+"mirror": "",
+"rotation": 180
+},
+"reference": "L1",
+"to_wire": "N_C4_2"
+},
+{
+"from_wire": "N_L2_1",
+"orientation": {
+"mirror": "",
+"rotation": 0
+},
+"reference": "L2",
+"to_wire": "N_C3_1"
+},
+{
+"from_wire": "N_Q1_3",
+"orientation": {
+"mirror": "",
+"rotation": 180
+},
+"reference": "R12",
+"to_wire": "N_L2_1"
+},
+{
+"from_wire": "VOUT",
+"orientation": {
+"mirror": "",
+"rotation": 0
+},
+"reference": "R2",
+"to_wire": "N_C4_2"
+},
+{
+"from_wire": "N_L2_1",
+"orientation": {
+"mirror": "",
+"rotation": 180
+},
+"reference": "R7",
+"to_wire": "N_C3_1"
+}
+],
+"version": 1
+},
+"amp/plain": {
+"columns": [
+{
+"order": [
+"V3"
+],
+"orientations": [
+{
+"mirror": "",
+"rotation": 0
+}
+],
+"pin": ""
+}
+],
+"hangs": [
+{
+"host": "L2.2",
+"orientation": {
+"mirror": "",
+"rotation": 0
+},
+"rank": 0,
+"reference": "C3",
+"side": "below",
+"wire": "N_C3_1"
+},
+{
+"host": "C4.2",
+"orientation": {
+"mirror": "",
+"rotation": 0
+},
+"rank": 0,
+"reference": "R1",
+"side": "above",
+"wire": "N_C4_2"
+},
+{
+"host": "Q1.3",
+"orientation": {
+"mirror": "",
+"rotation": 0
+},
+"rank": 0,
+"reference": "R8",
+"side": "below",
+"wire": "N_Q1_3"
+},
+{
+"host": "Q2.1",
+"orientation": {
+"mirror": "",
+"rotation": 0
+},
+"rank": 0,
+"reference": "R4",
+"side": "above",
+"wire": "N_Q2_1"
+},
+{
+"host": "Q2.3",
+"orientation": {
+"mirror": "",
+"rotation": 0
+},
+"rank": 0,
+"reference": "R10",
+"side": "below",
+"wire": "N_Q2_3"
+},
+{
+"host": "Q3.2",
+"orientation": {
+"mirror": "",
+"rotation": 0
+},
+"rank": 0,
+"reference": "R6",
+"side": "above",
+"wire": "N_Q3_2"
+},
+{
+"host": "Q3.2",
+"orientation": {
+"mirror": "",
+"rotation": 0
+},
+"rank": 0,
+"reference": "R11",
+"side": "below",
+"wire": "N_Q3_2"
+},
+{
+"host": "Q3.1",
+"orientation": {
+"mirror": "",
+"rotation": 0
+},
+"rank": 0,
+"reference": "R5",
+"side": "above",
+"wire": "VBASE"
+},
+{
+"host": "Q3.1",
+"orientation": {
+"mirror": "",
+"rotation": 0
+},
+"rank": 0,
+"reference": "C2",
+"side": "below",
+"wire": "VBASE"
+},
+{
+"host": "Q2.2",
+"orientation": {
+"mirror": "",
+"rotation": 0
+},
+"rank": 0,
+"reference": "R3",
+"side": "above",
+"wire": "VIN"
+},
+{
+"host": "Q2.2",
+"orientation": {
+"mirror": "",
+"rotation": 0
+},
+"rank": 0,
+"reference": "R9",
+"side": "below",
+"wire": "VIN"
+}
+],
+"orientations": {
+"C1": {
+"mirror": "",
+"rotation": 270
+},
+"C2": {
+"mirror": "",
+"rotation": 0
+},
+"C3": {
+"mirror": "",
+"rotation": 0
+},
+"C4": {
+"mirror": "",
+"rotation": 270
+},
+"L1": {
+"mirror": "",
+"rotation": 180
+},
+"L2": {
+"mirror": "",
+"rotation": 0
+},
+"Q1": {
+"mirror": "",
+"rotation": 0
+},
+"Q2": {
+"mirror": "",
+"rotation": 0
+},
+"Q3": {
+"mirror": "y",
+"rotation": 0
+},
+"R1": {
+"mirror": "",
+"rotation": 0
+},
+"R10": {
+"mirror": "",
+"rotation": 0
+},
+"R11": {
+"mirror": "",
+"rotation": 0
+},
+"R12": {
+"mirror": "",
+"rotation": 180
+},
+"R2": {
+"mirror": "",
+"rotation": 0
+},
+"R3": {
+"mirror": "",
+"rotation": 0
+},
+"R4": {
+"mirror": "",
+"rotation": 0
+},
+"R5": {
+"mirror": "",
+"rotation": 0
+},
+"R6": {
+"mirror": "",
+"rotation": 0
+},
+"R7": {
+"mirror": "",
+"rotation": 180
+},
+"R8": {
+"mirror": "",
+"rotation": 0
+},
+"R9": {
+"mirror": "",
+"rotation": 0
+},
+"V1": {
+"mirror": "",
+"rotation": 0
+},
+"V3": {
+"mirror": "",
+"rotation": 0
+}
+},
+"pins": {
+"C1": "2",
+"C4": "1",
+"Q1": "2",
+"Q2": "2",
+"Q3": "2",
+"V1": "1"
+},
+"rows": [
+{
+"above": null,
+"kind": "chain",
+"name": "collector_network#0",
+"order": [
+"C4"
+]
+},
+{
+"above": "collector_network#0",
+"kind": "trunk",
+"name": "N_C4_2",
+"order": []
+},
+{
+"above": "N_C4_2",
+"kind": "side",
+"name": "VBASE",
+"order": []
+},
+{
+"above": "VBASE",
+"kind": "chain",
+"name": "source#0",
+"order": [
+"V1",
+"C1",
+"Q2",
+"Q3",
+"Q1"
+]
+},
+{
+"above": "source#0",
+"kind": "trunk",
+"name": "N_Q1_3",
+"order": []
+},
+{
+"above": "N_Q1_3",
+"kind": "trunk",
+"name": "N_L2_1",
+"order": []
+},
+{
+"above": "N_L2_1",
+"kind": "trunk",
+"name": "N_C3_1",
+"order": []
+}
+],
+"sequence": [
+[
+"V1",
+"C1",
+"Q2",
+"Q3",
+"Q1"
+],
+[
+"C4"
+]
+],
+"spans": [
+{
+"from_wire": "VOUT",
+"orientation": {
+"mirror": "",
+"rotation": 180
+},
+"reference": "L1",
+"to_wire": "N_C4_2"
+},
+{
+"from_wire": "N_L2_1",
+"orientation": {
+"mirror": "",
+"rotation": 0
+},
+"reference": "L2",
+"to_wire": "N_C3_1"
+},
+{
+"from_wire": "N_Q1_3",
+"orientation": {
+"mirror": "",
+"rotation": 180
+},
+"reference": "R12",
+"to_wire": "N_L2_1"
+},
+{
+"from_wire": "VOUT",
+"orientation": {
+"mirror": "",
+"rotation": 0
+},
+"reference": "R2",
+"to_wire": "N_C4_2"
+},
+{
+"from_wire": "N_L2_1",
+"orientation": {
+"mirror": "",
+"rotation": 180
+},
+"reference": "R7",
+"to_wire": "N_C3_1"
+}
+],
+"version": 1
+},
+"bitaxe_power/backbones": {
+"columns": [
+{
+"order": [
+"Q1",
+"Q2"
+],
+"orientations": [
+{
+"mirror": "",
+"rotation": 0
+},
+{
+"mirror": "",
+"rotation": 0
+}
+],
+"pin": "net:SW"
+}
+],
+"hangs": [
+{
+"host": "U8.10",
+"orientation": {
+"mirror": "",
+"rotation": 0
+},
+"rank": 0,
+"reference": "C35",
+"side": "below",
+"wire": "3V3"
+},
+{
+"host": "U8.10",
+"orientation": {
+"mirror": "",
+"rotation": 0
+},
+"rank": 1,
+"reference": "C44",
+"side": "below",
+"wire": "3V3"
+},
+{
+"host": "Q4.3",
+"orientation": {
+"mirror": "",
+"rotation": 0
+},
+"rank": 0,
+"reference": "C39",
+"side": "below",
+"wire": "N_C39_1"
+},
+{
+"host": "U9.10",
+"orientation": {
+"mirror": "",
+"rotation": 0
+},
+"rank": 0,
+"reference": "C43",
+"side": "below",
+"wire": "N_C43_1"
+},
+{
+"host": "U9.9",
+"orientation": {
+"mirror": "",
+"rotation": 0
+},
+"rank": 0,
+"reference": "R12",
+"side": "below",
+"wire": "N_Q2_4"
+},
+{
+"host": "U10.5",
+"orientation": {
+"mirror": "",
+"rotation": 0
+},
+"rank": 0,
+"reference": "R16",
+"side": "below",
+"wire": "N_R16_1"
+},
+{
+"host": "U9.5",
+"orientation": {
+"mirror": "",
+"rotation": 0
+},
+"rank": 0,
+"reference": "R15",
+"side": "below",
+"wire": "OUT0"
+},
+{
+"host": "U8.14",
+"orientation": {
+"mirror": "",
+"rotation": 0
+},
+"rank": 0,
+"reference": "C34",
+"side": "below",
+"wire": "VIN_M"
+},
+{
+"host": "U8.14",
+"orientation": {
+"mirror": "",
+"rotation": 0
+},
+"rank": 1,
+"reference": "C36",
+"side": "below",
+"wire": "VIN_M"
+},
+{
+"host": "U8.14",
+"orientation": {
+"mirror": "",
+"rotation": 0
+},
+"rank": 2,
+"reference": "C37",
+"side": "below",
+"wire": "VIN_M"
+},
+{
+"host": "U8.14",
+"orientation": {
+"mirror": "",
+"rotation": 0
+},
+"rank": 3,
+"reference": "C38",
+"side": "below",
+"wire": "VIN_M"
+},
+{
+"host": "L1.2",
+"orientation": {
+"mirror": "",
+"rotation": 0
+},
+"rank": 0,
+"reference": "C46",
+"side": "below",
+"wire": "VOUT"
+},
+{
+"host": "L1.2",
+"orientation": {
+"mirror": "",
+"rotation": 0
+},
+"rank": 1,
+"reference": "C47",
+"side": "below",
+"wire": "VOUT"
+}
+],
+"orientations": {
+"C34": {
+"mirror": "",
+"rotation": 0
+},
+"C35": {
+"mirror": "",
+"rotation": 0
+},
+"C36": {
+"mirror": "",
+"rotation": 0
+},
+"C37": {
+"mirror": "",
+"rotation": 0
+},
+"C38": {
+"mirror": "",
+"rotation": 0
+},
+"C39": {
+"mirror": "",
+"rotation": 0
+},
+"C40": {
+"mirror": "",
+"rotation": 0
+},
+"C41": {
+"mirror": "",
+"rotation": 270
+},
+"C42": {
+"mirror": "",
+"rotation": 0
+},
+"C43": {
+"mirror": "",
+"rotation": 0
+},
+"C44": {
+"mirror": "",
+"rotation": 0
+},
+"C45": {
+"mirror": "",
+"rotation": 90
+},
+"C46": {
+"mirror": "",
+"rotation": 0
+},
+"C47": {
+"mirror": "",
+"rotation": 0
+},
+"L1": {
+"mirror": "",
+"rotation": 90
+},
+"Q1": {
+"mirror": "",
+"rotation": 0
+},
+"Q2": {
+"mirror": "",
+"rotation": 0
+},
+"Q4": {
+"mirror": "",
+"rotation": 90
+},
+"R10": {
+"mirror": "",
+"rotation": 0
+},
+"R12": {
+"mirror": "",
+"rotation": 0
+},
+"R13": {
+"mirror": "",
+"rotation": 90
+},
+"R14": {
+"mirror": "",
+"rotation": 270
+},
+"R15": {
+"mirror": "",
+"rotation": 0
+},
+"R16": {
+"mirror": "",
+"rotation": 0
+},
+"R4": {
+"mirror": "",
+"rotation": 180
+},
+"U10": {
+"mirror": "",
+"rotation": 0
+},
+"U8": {
+"mirror": "",
+"rotation": 0
+},
+"U9": {
+"mirror": "",
+"rotation": 0
+}
+},
+"pins": {
+"C45": "1",
+"L1": "2",
+"Q4": "3",
+"R13": "1",
+"R14": "2",
+"U10": "2",
+"U8": "1",
+"U9": "5"
+},
+"rows": [
+{
+"above": "U9.6",
+"kind": "lane",
+"name": "N_C42_1",
+"order": [
+"C42"
+]
+},
+{
+"above": null,
+"kind": "chain",
+"name": "input_filter#0",
+"order": [
+"Q4"
+]
+},
+{
+"above": "U9.4",
+"kind": "lane",
+"name": "N_C40_1",
+"order": [
+"C41",
+"R10"
+]
+},
+{
+"above": "input_filter#0",
+"kind": "chain",
+"name": "controller#0",
+"order": [
+"U9"
+]
+},
+{
+"above": "controller#0",
+"kind": "chain",
+"name": "power_monitor#0",
+"order": [
+"U8"
+]
+},
+{
+"above": "power_monitor#0",
+"kind": "chain",
+"name": "voltage_trim#0",
+"order": [
+"U10"
+]
+},
+{
+"above": "voltage_trim#0",
+"kind": "trunk",
+"name": "VIN_M",
+"order": []
+},
+{
+"above": "VIN_M",
+"kind": "chain",
+"name": "power_stage#0",
+"order": [
+"L1",
+"R13",
+"C45",
+"R14"
+]
+}
+],
+"sequence": [
+[
+"U8",
+"U10",
+"U9",
+"Q4"
+],
+[
+"L1",
+"R13",
+"C45",
+"R14"
+]
+],
+"spans": [
+{
+"from_wire": "N_C40_1",
+"orientation": {
+"mirror": "",
+"rotation": 0
+},
+"reference": "C40",
+"to_wire": "OUT0"
+},
+{
+"from_wire": "N_C40_1",
+"orientation": {
+"mirror": "",
+"rotation": 270
+},
+"reference": "C41",
+"to_wire": "N_C41_2"
+},
+{
+"from_wire": "N_C42_1",
+"orientation": {
+"mirror": "",
+"rotation": 0
+},
+"reference": "C42",
+"to_wire": "SW"
+},
+{
+"from_wire": "N_C41_2",
+"orientation": {
+"mirror": "",
+"rotation": 0
+},
+"reference": "R10",
+"to_wire": "OUT0"
+},
+{
+"from_wire": "PGOOD",
+"orientation": {
+"mirror": "",
+"rotation": 180
+},
+"reference": "R4",
+"to_wire": "3V3"
+}
+],
+"version": 1
+},
+"bitaxe_power/plain": {
+"columns": [
+{
+"order": [
+"Q1",
+"Q2"
+],
+"orientations": [
+{
+"mirror": "",
+"rotation": 0
+},
+{
+"mirror": "",
+"rotation": 0
+}
+],
+"pin": "net:SW"
+}
+],
+"hangs": [
+{
+"host": "U8.10",
+"orientation": {
+"mirror": "",
+"rotation": 0
+},
+"rank": 0,
+"reference": "C35",
+"side": "below",
+"wire": "3V3"
+},
+{
+"host": "U8.10",
+"orientation": {
+"mirror": "",
+"rotation": 0
+},
+"rank": 1,
+"reference": "C44",
+"side": "below",
+"wire": "3V3"
+},
+{
+"host": "Q4.3",
+"orientation": {
+"mirror": "",
+"rotation": 0
+},
+"rank": 0,
+"reference": "C39",
+"side": "below",
+"wire": "N_C39_1"
+},
+{
+"host": "U9.10",
+"orientation": {
+"mirror": "",
+"rotation": 0
+},
+"rank": 0,
+"reference": "C43",
+"side": "below",
+"wire": "N_C43_1"
+},
+{
+"host": "U9.9",
+"orientation": {
+"mirror": "",
+"rotation": 0
+},
+"rank": 0,
+"reference": "R12",
+"side": "below",
+"wire": "N_Q2_4"
+},
+{
+"host": "U10.5",
+"orientation": {
+"mirror": "",
+"rotation": 0
+},
+"rank": 0,
+"reference": "R16",
+"side": "below",
+"wire": "N_R16_1"
+},
+{
+"host": "U9.5",
+"orientation": {
+"mirror": "",
+"rotation": 0
+},
+"rank": 0,
+"reference": "R15",
+"side": "below",
+"wire": "OUT0"
+},
+{
+"host": "U8.14",
+"orientation": {
+"mirror": "",
+"rotation": 0
+},
+"rank": 0,
+"reference": "C34",
+"side": "below",
+"wire": "VIN_M"
+},
+{
+"host": "U8.14",
+"orientation": {
+"mirror": "",
+"rotation": 0
+},
+"rank": 1,
+"reference": "C36",
+"side": "below",
+"wire": "VIN_M"
+},
+{
+"host": "U8.14",
+"orientation": {
+"mirror": "",
+"rotation": 0
+},
+"rank": 2,
+"reference": "C37",
+"side": "below",
+"wire": "VIN_M"
+},
+{
+"host": "U8.14",
+"orientation": {
+"mirror": "",
+"rotation": 0
+},
+"rank": 3,
+"reference": "C38",
+"side": "below",
+"wire": "VIN_M"
+},
+{
+"host": "L1.2",
+"orientation": {
+"mirror": "",
+"rotation": 0
+},
+"rank": 0,
+"reference": "C46",
+"side": "below",
+"wire": "VOUT"
+},
+{
+"host": "L1.2",
+"orientation": {
+"mirror": "",
+"rotation": 0
+},
+"rank": 1,
+"reference": "C47",
+"side": "below",
+"wire": "VOUT"
+}
+],
+"orientations": {
+"C34": {
+"mirror": "",
+"rotation": 0
+},
+"C35": {
+"mirror": "",
+"rotation": 0
+},
+"C36": {
+"mirror": "",
+"rotation": 0
+},
+"C37": {
+"mirror": "",
+"rotation": 0
+},
+"C38": {
+"mirror": "",
+"rotation": 0
+},
+"C39": {
+"mirror": "",
+"rotation": 0
+},
+"C40": {
+"mirror": "",
+"rotation": 0
+},
+"C41": {
+"mirror": "",
+"rotation": 270
+},
+"C42": {
+"mirror": "",
+"rotation": 0
+},
+"C43": {
+"mirror": "",
+"rotation": 0
+},
+"C44": {
+"mirror": "",
+"rotation": 0
+},
+"C45": {
+"mirror": "",
+"rotation": 90
+},
+"C46": {
+"mirror": "",
+"rotation": 0
+},
+"C47": {
+"mirror": "",
+"rotation": 0
+},
+"L1": {
+"mirror": "",
+"rotation": 90
+},
+"Q1": {
+"mirror": "",
+"rotation": 0
+},
+"Q2": {
+"mirror": "",
+"rotation": 0
+},
+"Q4": {
+"mirror": "",
+"rotation": 90
+},
+"R10": {
+"mirror": "",
+"rotation": 0
+},
+"R12": {
+"mirror": "",
+"rotation": 0
+},
+"R13": {
+"mirror": "",
+"rotation": 90
+},
+"R14": {
+"mirror": "",
+"rotation": 270
+},
+"R15": {
+"mirror": "",
+"rotation": 0
+},
+"R16": {
+"mirror": "",
+"rotation": 0
+},
+"R4": {
+"mirror": "",
+"rotation": 180
+},
+"U10": {
+"mirror": "",
+"rotation": 0
+},
+"U8": {
+"mirror": "",
+"rotation": 0
+},
+"U9": {
+"mirror": "",
+"rotation": 0
+}
+},
+"pins": {
+"C45": "1",
+"L1": "2",
+"Q4": "3",
+"R13": "1",
+"R14": "2",
+"U10": "2",
+"U8": "1",
+"U9": "5"
+},
+"rows": [
+{
+"above": "U9.6",
+"kind": "lane",
+"name": "N_C42_1",
+"order": [
+"C42"
+]
+},
+{
+"above": null,
+"kind": "chain",
+"name": "input_filter#0",
+"order": [
+"Q4"
+]
+},
+{
+"above": "U9.4",
+"kind": "lane",
+"name": "N_C40_1",
+"order": [
+"C41",
+"R10"
+]
+},
+{
+"above": "input_filter#0",
+"kind": "chain",
+"name": "controller#0",
+"order": [
+"U9"
+]
+},
+{
+"above": "controller#0",
+"kind": "chain",
+"name": "power_monitor#0",
+"order": [
+"U8"
+]
+},
+{
+"above": "power_monitor#0",
+"kind": "chain",
+"name": "voltage_trim#0",
+"order": [
+"U10"
+]
+},
+{
+"above": "voltage_trim#0",
+"kind": "trunk",
+"name": "VIN_M",
+"order": []
+},
+{
+"above": "VIN_M",
+"kind": "chain",
+"name": "power_stage#0",
+"order": [
+"L1",
+"R13",
+"C45",
+"R14"
+]
+}
+],
+"sequence": [
+[
+"U8",
+"U10",
+"U9",
+"Q4"
+],
+[
+"L1",
+"R13",
+"C45",
+"R14"
+]
+],
+"spans": [
+{
+"from_wire": "N_C40_1",
+"orientation": {
+"mirror": "",
+"rotation": 0
+},
+"reference": "C40",
+"to_wire": "OUT0"
+},
+{
+"from_wire": "N_C40_1",
+"orientation": {
+"mirror": "",
+"rotation": 270
+},
+"reference": "C41",
+"to_wire": "N_C41_2"
+},
+{
+"from_wire": "N_C42_1",
+"orientation": {
+"mirror": "",
+"rotation": 0
+},
+"reference": "C42",
+"to_wire": "SW"
+},
+{
+"from_wire": "N_C41_2",
+"orientation": {
+"mirror": "",
+"rotation": 0
+},
+"reference": "R10",
+"to_wire": "OUT0"
+},
+{
+"from_wire": "PGOOD",
+"orientation": {
+"mirror": "",
+"rotation": 180
+},
+"reference": "R4",
+"to_wire": "3V3"
+}
+],
+"version": 1
+},
+"bms_supply/backbones": {
+"columns": [],
+"hangs": [
+{
+"host": "L2.2",
+"orientation": {
+"mirror": "",
+"rotation": 0
+},
+"rank": 0,
+"reference": "C17",
+"side": "below",
+"wire": "+3V3"
+},
+{
+"host": "L2.2",
+"orientation": {
+"mirror": "",
+"rotation": 0
+},
+"rank": 1,
+"reference": "C18",
+"side": "below",
+"wire": "+3V3"
+},
+{
+"host": "U3.2",
+"orientation": {
+"mirror": "",
+"rotation": 0
+},
+"rank": 0,
+"reference": "TP5",
+"side": "above",
+"wire": "EN"
+},
+{
+"host": "U3.5",
+"orientation": {
+"mirror": "",
+"rotation": 0
+},
+"rank": 0,
+"reference": "R31",
+"side": "below",
+"wire": "FB"
+},
+{
+"host": "U3.4",
+"orientation": {
+"mirror": "",
+"rotation": 0
+},
+"rank": 0,
+"reference": "R34",
+"side": "below",
+"wire": "N_R34_1"
+},
+{
+"host": "U3.8",
+"orientation": {
+"mirror": "",
+"rotation": 270
+},
+"rank": 0,
+"reference": "D9",
+"side": "below",
+"wire": "SW"
+},
+{
+"host": "U3.3",
+"orientation": {
+"mirror": "",
+"rotation": 0
+},
+"rank": 0,
+"reference": "C22",
+"side": "below",
+"wire": "VIN"
+},
+{
+"host": "U3.3",
+"orientation": {
+"mirror": "",
+"rotation": 0
+},
+"rank": 1,
+"reference": "C23",
+"side": "below",
+"wire": "VIN"
+},
+{
+"host": "U3.3",
+"orientation": {
+"mirror": "",
+"rotation": 0
+},
+"rank": 2,
+"reference": "C40",
+"side": "below",
+"wire": "VIN"
+}
+],
+"orientations": {
+"C17": {
+"mirror": "",
+"rotation": 0
+},
+"C18": {
+"mirror": "",
+"rotation": 0
+},
+"C22": {
+"mirror": "",
+"rotation": 0
+},
+"C23": {
+"mirror": "",
+"rotation": 0
+},
+"C24": {
+"mirror": "",
+"rotation": 0
+},
+"C40": {
+"mirror": "",
+"rotation": 0
+},
+"D1": {
+"mirror": "",
+"rotation": 180
+},
+"D9": {
+"mirror": "",
+"rotation": 270
+},
+"L2": {
+"mirror": "",
+"rotation": 90
+},
+"R28": {
+"mirror": "",
+"rotation": 90
+},
+"R31": {
+"mirror": "",
+"rotation": 0
+},
+"R34": {
+"mirror": "",
+"rotation": 0
+},
+"TP5": {
+"mirror": "",
+"rotation": 0
+},
+"U3": {
+"mirror": "",
+"rotation": 0
+}
+},
+"pins": {
+"D1": "1",
+"L2": "1",
+"R28": "1",
+"U3": "3"
+},
+"rows": [
+{
+"above": null,
+"kind": "chain",
+"name": "input_protection#0",
+"order": [
+"D1",
+"U3"
+]
+},
+{
+"above": "U3.7",
+"kind": "lane",
+"name": "N_C24_1",
+"order": [
+"C24"
+]
+},
+{
+"above": "input_protection#0",
+"kind": "chain",
+"name": "output_filter#0",
+"order": [
+"L2",
+"R28"
+]
+}
+],
+"sequence": [
+[
+"D1",
+"U3",
+"L2",
+"R28"
+]
+],
+"spans": [
+{
+"from_wire": "N_C24_1",
+"orientation": {
+"mirror": "",
+"rotation": 0
+},
+"reference": "C24",
+"to_wire": "SW"
+}
+],
+"version": 1
+},
+"bms_supply/plain": {
+"columns": [],
+"hangs": [
+{
+"host": "L2.2",
+"orientation": {
+"mirror": "",
+"rotation": 0
+},
+"rank": 0,
+"reference": "C17",
+"side": "below",
+"wire": "+3V3"
+},
+{
+"host": "L2.2",
+"orientation": {
+"mirror": "",
+"rotation": 0
+},
+"rank": 1,
+"reference": "C18",
+"side": "below",
+"wire": "+3V3"
+},
+{
+"host": "U3.2",
+"orientation": {
+"mirror": "",
+"rotation": 0
+},
+"rank": 0,
+"reference": "TP5",
+"side": "above",
+"wire": "EN"
+},
+{
+"host": "U3.5",
+"orientation": {
+"mirror": "",
+"rotation": 0
+},
+"rank": 0,
+"reference": "R31",
+"side": "below",
+"wire": "FB"
+},
+{
+"host": "U3.4",
+"orientation": {
+"mirror": "",
+"rotation": 0
+},
+"rank": 0,
+"reference": "R34",
+"side": "below",
+"wire": "N_R34_1"
+},
+{
+"host": "U3.8",
+"orientation": {
+"mirror": "",
+"rotation": 270
+},
+"rank": 0,
+"reference": "D9",
+"side": "below",
+"wire": "SW"
+},
+{
+"host": "U3.3",
+"orientation": {
+"mirror": "",
+"rotation": 0
+},
+"rank": 0,
+"reference": "C22",
+"side": "below",
+"wire": "VIN"
+},
+{
+"host": "U3.3",
+"orientation": {
+"mirror": "",
+"rotation": 0
+},
+"rank": 1,
+"reference": "C23",
+"side": "below",
+"wire": "VIN"
+},
+{
+"host": "U3.3",
+"orientation": {
+"mirror": "",
+"rotation": 0
+},
+"rank": 2,
+"reference": "C40",
+"side": "below",
+"wire": "VIN"
+}
+],
+"orientations": {
+"C17": {
+"mirror": "",
+"rotation": 0
+},
+"C18": {
+"mirror": "",
+"rotation": 0
+},
+"C22": {
+"mirror": "",
+"rotation": 0
+},
+"C23": {
+"mirror": "",
+"rotation": 0
+},
+"C24": {
+"mirror": "",
+"rotation": 0
+},
+"C40": {
+"mirror": "",
+"rotation": 0
+},
+"D1": {
+"mirror": "",
+"rotation": 180
+},
+"D9": {
+"mirror": "",
+"rotation": 270
+},
+"L2": {
+"mirror": "",
+"rotation": 90
+},
+"R28": {
+"mirror": "",
+"rotation": 90
+},
+"R31": {
+"mirror": "",
+"rotation": 0
+},
+"R34": {
+"mirror": "",
+"rotation": 0
+},
+"TP5": {
+"mirror": "",
+"rotation": 0
+},
+"U3": {
+"mirror": "",
+"rotation": 0
+}
+},
+"pins": {
+"D1": "1",
+"L2": "1",
+"R28": "1",
+"U3": "3"
+},
+"rows": [
+{
+"above": null,
+"kind": "chain",
+"name": "input_protection#0",
+"order": [
+"D1",
+"U3"
+]
+},
+{
+"above": "U3.7",
+"kind": "lane",
+"name": "N_C24_1",
+"order": [
+"C24"
+]
+},
+{
+"above": "input_protection#0",
+"kind": "chain",
+"name": "output_filter#0",
+"order": [
+"L2",
+"R28"
+]
+}
+],
+"sequence": [
+[
+"D1",
+"U3",
+"L2",
+"R28"
+]
+],
+"spans": [
+{
+"from_wire": "N_C24_1",
+"orientation": {
+"mirror": "",
+"rotation": 0
+},
+"reference": "C24",
+"to_wire": "SW"
+}
+],
+"version": 1
+},
+"bms_supply/power_rails": {
+"columns": [],
+"hangs": [
+{
+"host": "L2.2",
+"orientation": {
+"mirror": "",
+"rotation": 0
+},
+"rank": 0,
+"reference": "C17",
+"side": "below",
+"wire": "+3V3"
+},
+{
+"host": "L2.2",
+"orientation": {
+"mirror": "",
+"rotation": 0
+},
+"rank": 1,
+"reference": "C18",
+"side": "below",
+"wire": "+3V3"
+},
+{
+"host": "U3.2",
+"orientation": {
+"mirror": "",
+"rotation": 0
+},
+"rank": 0,
+"reference": "TP5",
+"side": "above",
+"wire": "EN"
+},
+{
+"host": "U3.5",
+"orientation": {
+"mirror": "",
+"rotation": 0
+},
+"rank": 0,
+"reference": "R31",
+"side": "below",
+"wire": "FB"
+},
+{
+"host": "U3.4",
+"orientation": {
+"mirror": "",
+"rotation": 0
+},
+"rank": 0,
+"reference": "R34",
+"side": "below",
+"wire": "N_R34_1"
+},
+{
+"host": "U3.8",
+"orientation": {
+"mirror": "",
+"rotation": 270
+},
+"rank": 0,
+"reference": "D9",
+"side": "below",
+"wire": "SW"
+},
+{
+"host": "U3.3",
+"orientation": {
+"mirror": "",
+"rotation": 0
+},
+"rank": 0,
+"reference": "C22",
+"side": "below",
+"wire": "VIN"
+},
+{
+"host": "U3.3",
+"orientation": {
+"mirror": "",
+"rotation": 0
+},
+"rank": 1,
+"reference": "C23",
+"side": "below",
+"wire": "VIN"
+},
+{
+"host": "U3.3",
+"orientation": {
+"mirror": "",
+"rotation": 0
+},
+"rank": 2,
+"reference": "C40",
+"side": "below",
+"wire": "VIN"
+}
+],
+"orientations": {
+"C17": {
+"mirror": "",
+"rotation": 0
+},
+"C18": {
+"mirror": "",
+"rotation": 0
+},
+"C22": {
+"mirror": "",
+"rotation": 0
+},
+"C23": {
+"mirror": "",
+"rotation": 0
+},
+"C24": {
+"mirror": "",
+"rotation": 0
+},
+"C40": {
+"mirror": "",
+"rotation": 0
+},
+"D1": {
+"mirror": "",
+"rotation": 180
+},
+"D9": {
+"mirror": "",
+"rotation": 270
+},
+"L2": {
+"mirror": "",
+"rotation": 90
+},
+"R28": {
+"mirror": "",
+"rotation": 90
+},
+"R31": {
+"mirror": "",
+"rotation": 0
+},
+"R34": {
+"mirror": "",
+"rotation": 0
+},
+"TP5": {
+"mirror": "",
+"rotation": 0
+},
+"U3": {
+"mirror": "",
+"rotation": 0
+}
+},
+"pins": {
+"D1": "1",
+"L2": "1",
+"R28": "1",
+"U3": "3"
+},
+"rows": [
+{
+"above": null,
+"kind": "chain",
+"name": "input_protection#0",
+"order": [
+"D1",
+"U3"
+]
+},
+{
+"above": "U3.7",
+"kind": "lane",
+"name": "N_C24_1",
+"order": [
+"C24"
+]
+},
+{
+"above": "input_protection#0",
+"kind": "chain",
+"name": "output_filter#0",
+"order": [
+"L2",
+"R28"
+]
+}
+],
+"sequence": [
+[
+"D1",
+"U3",
+"L2",
+"R28"
+]
+],
+"spans": [
+{
+"from_wire": "N_C24_1",
+"orientation": {
+"mirror": "",
+"rotation": 0
+},
+"reference": "C24",
+"to_wire": "SW"
+}
+],
+"version": 1
+},
+"bms_supply/power_rails_backbones": {
+"backbones": {
+"+3V3": {
+"pins": [
+[
+"C17",
+"1"
+],
+[
+"C18",
+"1"
+],
+[
+"L2",
+"2"
+],
+[
+"R28",
+"1"
+]
+],
+"symbol_pin": [
+"L2",
+"2"
+]
+}
+},
+"columns": [],
+"hangs": [
+{
+"host": "L2.2",
+"orientation": {
+"mirror": "",
+"rotation": 0
+},
+"rank": 0,
+"reference": "C17",
+"side": "below",
+"wire": "+3V3"
+},
+{
+"host": "L2.2",
+"orientation": {
+"mirror": "",
+"rotation": 0
+},
+"rank": 1,
+"reference": "C18",
+"side": "below",
+"wire": "+3V3"
+},
+{
+"host": "U3.2",
+"orientation": {
+"mirror": "",
+"rotation": 0
+},
+"rank": 0,
+"reference": "TP5",
+"side": "above",
+"wire": "EN"
+},
+{
+"host": "U3.5",
+"orientation": {
+"mirror": "",
+"rotation": 0
+},
+"rank": 0,
+"reference": "R31",
+"side": "below",
+"wire": "FB"
+},
+{
+"host": "U3.4",
+"orientation": {
+"mirror": "",
+"rotation": 0
+},
+"rank": 0,
+"reference": "R34",
+"side": "below",
+"wire": "N_R34_1"
+},
+{
+"host": "U3.8",
+"orientation": {
+"mirror": "",
+"rotation": 270
+},
+"rank": 0,
+"reference": "D9",
+"side": "below",
+"wire": "SW"
+},
+{
+"host": "U3.3",
+"orientation": {
+"mirror": "",
+"rotation": 0
+},
+"rank": 0,
+"reference": "C22",
+"side": "below",
+"wire": "VIN"
+},
+{
+"host": "U3.3",
+"orientation": {
+"mirror": "",
+"rotation": 0
+},
+"rank": 1,
+"reference": "C23",
+"side": "below",
+"wire": "VIN"
+},
+{
+"host": "U3.3",
+"orientation": {
+"mirror": "",
+"rotation": 0
+},
+"rank": 2,
+"reference": "C40",
+"side": "below",
+"wire": "VIN"
+}
+],
+"orientations": {
+"C17": {
+"mirror": "",
+"rotation": 0
+},
+"C18": {
+"mirror": "",
+"rotation": 0
+},
+"C22": {
+"mirror": "",
+"rotation": 0
+},
+"C23": {
+"mirror": "",
+"rotation": 0
+},
+"C24": {
+"mirror": "",
+"rotation": 0
+},
+"C40": {
+"mirror": "",
+"rotation": 0
+},
+"D1": {
+"mirror": "",
+"rotation": 180
+},
+"D9": {
+"mirror": "",
+"rotation": 270
+},
+"L2": {
+"mirror": "",
+"rotation": 90
+},
+"R28": {
+"mirror": "",
+"rotation": 90
+},
+"R31": {
+"mirror": "",
+"rotation": 0
+},
+"R34": {
+"mirror": "",
+"rotation": 0
+},
+"TP5": {
+"mirror": "",
+"rotation": 0
+},
+"U3": {
+"mirror": "",
+"rotation": 0
+}
+},
+"pins": {
+"D1": "1",
+"L2": "1",
+"R28": "1",
+"U3": "3"
+},
+"rows": [
+{
+"above": null,
+"kind": "chain",
+"name": "input_protection#0",
+"order": [
+"D1",
+"U3"
+]
+},
+{
+"above": "U3.7",
+"kind": "lane",
+"name": "N_C24_1",
+"order": [
+"C24"
+]
+},
+{
+"above": "input_protection#0",
+"kind": "chain",
+"name": "output_filter#0",
+"order": [
+"L2",
+"R28"
+]
+}
+],
+"sequence": [
+[
+"D1",
+"U3",
+"L2",
+"R28"
+]
+],
+"spans": [
+{
+"from_wire": "N_C24_1",
+"orientation": {
+"mirror": "",
+"rotation": 0
+},
+"reference": "C24",
+"to_wire": "SW"
+}
+],
+"version": 1
+},
+"buck/backbones": {
+"columns": [
+{
+"order": [
+"R101",
+"V101"
+],
+"orientations": [
+{
+"mirror": "",
+"rotation": 0
+},
+{
+"mirror": "",
+"rotation": 0
+}
+],
+"pin": "Q1.1"
+}
+],
+"hangs": [
+{
+"host": "Q1.3",
+"orientation": {
+"mirror": "",
+"rotation": 270
+},
+"rank": 0,
+"reference": "D101",
+"side": "below",
+"wire": "PWM_OUT"
+},
+{
+"host": "L101.2",
+"orientation": {
+"mirror": "",
+"rotation": 0
+},
+"rank": 0,
+"reference": "C101",
+"side": "below",
+"wire": "VOUT"
+}
+],
+"orientations": {
+"C101": {
+"mirror": "",
+"rotation": 0
+},
+"D101": {
+"mirror": "",
+"rotation": 270
+},
+"L101": {
+"mirror": "",
+"rotation": 90
+},
+"Q1": {
+"mirror": "",
+"rotation": 90
+},
+"R101": {
+"mirror": "",
+"rotation": 0
+},
+"R103": {
+"mirror": "",
+"rotation": 90
+},
+"V101": {
+"mirror": "",
+"rotation": 0
+},
+"V102": {
+"mirror": "",
+"rotation": 0
+}
+},
+"pins": {
+"L101": "1",
+"Q1": "2",
+"R103": "1",
+"V102": "1"
+},
+"rows": [
+{
+"above": null,
+"kind": "chain",
+"name": "supply#0",
+"order": [
+"V102",
+"Q1",
+"L101",
+"R103"
+]
+}
+],
+"sequence": [
+[
+"V102",
+"Q1",
+"L101",
+"R103"
+]
+],
+"spans": [],
+"version": 1
+},
+"buck/plain": {
+"columns": [
+{
+"order": [
+"R101",
+"V101"
+],
+"orientations": [
+{
+"mirror": "",
+"rotation": 0
+},
+{
+"mirror": "",
+"rotation": 0
+}
+],
+"pin": "Q1.1"
+}
+],
+"hangs": [
+{
+"host": "Q1.3",
+"orientation": {
+"mirror": "",
+"rotation": 270
+},
+"rank": 0,
+"reference": "D101",
+"side": "below",
+"wire": "PWM_OUT"
+},
+{
+"host": "L101.2",
+"orientation": {
+"mirror": "",
+"rotation": 0
+},
+"rank": 0,
+"reference": "C101",
+"side": "below",
+"wire": "VOUT"
+}
+],
+"orientations": {
+"C101": {
+"mirror": "",
+"rotation": 0
+},
+"D101": {
+"mirror": "",
+"rotation": 270
+},
+"L101": {
+"mirror": "",
+"rotation": 90
+},
+"Q1": {
+"mirror": "",
+"rotation": 90
+},
+"R101": {
+"mirror": "",
+"rotation": 0
+},
+"R103": {
+"mirror": "",
+"rotation": 90
+},
+"V101": {
+"mirror": "",
+"rotation": 0
+},
+"V102": {
+"mirror": "",
+"rotation": 0
+}
+},
+"pins": {
+"L101": "1",
+"Q1": "2",
+"R103": "1",
+"V102": "1"
+},
+"rows": [
+{
+"above": null,
+"kind": "chain",
+"name": "supply#0",
+"order": [
+"V102",
+"Q1",
+"L101",
+"R103"
+]
+}
+],
+"sequence": [
+[
+"V102",
+"Q1",
+"L101",
+"R103"
+]
+],
+"spans": [],
+"version": 1
+},
+"gamma_preamp/backbones": {
+"columns": [
+{
+"order": [
+"C4",
+"C5"
+],
+"orientations": [
+{
+"mirror": "",
+"rotation": 0
+},
+{
+"mirror": "",
+"rotation": 90
+}
+],
+"pin": ""
+}
+],
+"hangs": [
+{
+"host": "R1.1",
+"orientation": {
+"mirror": "",
+"rotation": 180
+},
+"rank": 0,
+"reference": "R2",
+"side": "below",
+"wire": "ANODE_IN"
+},
+{
+"host": "R5.2",
+"orientation": {
+"mirror": "",
+"rotation": 0
+},
+"rank": 0,
+"reference": "D1",
+"side": "above",
+"wire": "N_D1_3"
+},
+{
+"host": "U2.4",
+"orientation": {
+"mirror": "",
+"rotation": 180
+},
+"rank": 0,
+"reference": "R4",
+"side": "below",
+"wire": "N_R4_2"
+}
+],
+"orientations": {
+"C4": {
+"mirror": "",
+"rotation": 0
+},
+"C5": {
+"mirror": "",
+"rotation": 90
+},
+"D1": {
+"mirror": "",
+"rotation": 0
+},
+"R1": {
+"mirror": "",
+"rotation": 90
+},
+"R2": {
+"mirror": "",
+"rotation": 180
+},
+"R3": {
+"mirror": "",
+"rotation": 90
+},
+"R4": {
+"mirror": "",
+"rotation": 180
+},
+"R5": {
+"mirror": "",
+"rotation": 270
+},
+"R6": {
+"mirror": "",
+"rotation": 180
+},
+"U2": {
+"mirror": "",
+"rotation": 0
+},
+"U7": {
+"mirror": "",
+"rotation": 0
+}
+},
+"pins": {
+"R1": "1",
+"R5": "1",
+"U2": "3",
+"U7": "1"
+},
+"rows": [
+{
+"above": null,
+"kind": "chain",
+"name": "input_protection#0",
+"order": [
+"R5",
+"R1",
+"U7"
+]
+},
+{
+"above": "input_protection#0",
+"kind": "chain",
+"name": "amplifier#0",
+"order": [
+"U2"
+]
+}
+],
+"sequence": [
+[
+"R5",
+"R1",
+"U7"
+],
+[
+"U2"
+]
+],
+"spans": [
+{
+"from_wire": "VREF1",
+"orientation": {
+"mirror": "",
+"rotation": 90
+},
+"reference": "R3",
+"to_wire": "ANODE_IN"
+},
+{
+"from_wire": "SIG",
+"orientation": {
+"mirror": "",
+"rotation": 180
+},
+"reference": "R6",
+"to_wire": "N_R4_2"
+}
+],
+"version": 1
+},
+"gamma_preamp/plain": {
+"columns": [
+{
+"order": [
+"C4",
+"C5"
+],
+"orientations": [
+{
+"mirror": "",
+"rotation": 0
+},
+{
+"mirror": "",
+"rotation": 90
+}
+],
+"pin": ""
+}
+],
+"hangs": [
+{
+"host": "R1.1",
+"orientation": {
+"mirror": "",
+"rotation": 180
+},
+"rank": 0,
+"reference": "R2",
+"side": "below",
+"wire": "ANODE_IN"
+},
+{
+"host": "R5.2",
+"orientation": {
+"mirror": "",
+"rotation": 0
+},
+"rank": 0,
+"reference": "D1",
+"side": "above",
+"wire": "N_D1_3"
+},
+{
+"host": "U2.4",
+"orientation": {
+"mirror": "",
+"rotation": 180
+},
+"rank": 0,
+"reference": "R4",
+"side": "below",
+"wire": "N_R4_2"
+}
+],
+"orientations": {
+"C4": {
+"mirror": "",
+"rotation": 0
+},
+"C5": {
+"mirror": "",
+"rotation": 90
+},
+"D1": {
+"mirror": "",
+"rotation": 0
+},
+"R1": {
+"mirror": "",
+"rotation": 90
+},
+"R2": {
+"mirror": "",
+"rotation": 180
+},
+"R3": {
+"mirror": "",
+"rotation": 90
+},
+"R4": {
+"mirror": "",
+"rotation": 180
+},
+"R5": {
+"mirror": "",
+"rotation": 270
+},
+"R6": {
+"mirror": "",
+"rotation": 180
+},
+"U2": {
+"mirror": "",
+"rotation": 0
+},
+"U7": {
+"mirror": "",
+"rotation": 0
+}
+},
+"pins": {
+"R1": "1",
+"R5": "1",
+"U2": "3",
+"U7": "1"
+},
+"rows": [
+{
+"above": null,
+"kind": "chain",
+"name": "input_protection#0",
+"order": [
+"R5",
+"R1",
+"U7"
+]
+},
+{
+"above": "input_protection#0",
+"kind": "chain",
+"name": "amplifier#0",
+"order": [
+"U2"
+]
+}
+],
+"sequence": [
+[
+"R5",
+"R1",
+"U7"
+],
+[
+"U2"
+]
+],
+"spans": [
+{
+"from_wire": "VREF1",
+"orientation": {
+"mirror": "",
+"rotation": 90
+},
+"reference": "R3",
+"to_wire": "ANODE_IN"
+},
+{
+"from_wire": "SIG",
+"orientation": {
+"mirror": "",
+"rotation": 180
+},
+"reference": "R6",
+"to_wire": "N_R4_2"
+}
+],
+"version": 1
+},
+"gamma_sipm/backbones": {
+"columns": [],
+"hangs": [
+{
+"host": "U10.3",
+"orientation": {
+"mirror": "",
+"rotation": 90
+},
+"rank": 0,
+"reference": "C22",
+"side": "below",
+"wire": "+29.6V"
+},
+{
+"host": "Q3.2",
+"orientation": {
+"mirror": "",
+"rotation": 90
+},
+"rank": 0,
+"reference": "C19",
+"side": "below",
+"wire": "N_C19_1"
+},
+{
+"host": "R20.1",
+"orientation": {
+"mirror": "",
+"rotation": 90
+},
+"rank": 0,
+"reference": "C20",
+"side": "below",
+"wire": "N_C20_2"
+},
+{
+"host": "R20.2",
+"orientation": {
+"mirror": "",
+"rotation": 90
+},
+"rank": 0,
+"reference": "C21",
+"side": "below",
+"wire": "N_C21_2"
+},
+{
+"host": "Q3.3",
+"orientation": {
+"mirror": "",
+"rotation": 180
+},
+"rank": 0,
+"reference": "R19",
+"side": "below",
+"wire": "N_Q3_3"
+},
+{
+"host": "U9.1",
+"orientation": {
+"mirror": "",
+"rotation": 90
+},
+"rank": 0,
+"reference": "C17",
+"side": "below",
+"wire": "PS_IN"
+}
+],
+"orientations": {
+"C17": {
+"mirror": "",
+"rotation": 90
+},
+"C19": {
+"mirror": "",
+"rotation": 90
+},
+"C20": {
+"mirror": "",
+"rotation": 90
+},
+"C21": {
+"mirror": "",
+"rotation": 90
+},
+"C22": {
+"mirror": "",
+"rotation": 90
+},
+"Q3": {
+"mirror": "",
+"rotation": 0
+},
+"Q4": {
+"mirror": "",
+"rotation": 0
+},
+"R17": {
+"mirror": "",
+"rotation": 0
+},
+"R18": {
+"mirror": "",
+"rotation": 0
+},
+"R19": {
+"mirror": "",
+"rotation": 180
+},
+"R20": {
+"mirror": "",
+"rotation": 90
+},
+"R21": {
+"mirror": "",
+"rotation": 90
+},
+"TH1": {
+"mirror": "",
+"rotation": 90
+},
+"U10": {
+"mirror": "",
+"rotation": 90
+},
+"U9": {
+"mirror": "",
+"rotation": 0
+}
+},
+"pins": {
+"Q3": "2",
+"R20": "2",
+"R21": "1",
+"U10": "3",
+"U9": "1"
+},
+"rows": [
+{
+"above": null,
+"kind": "chain",
+"name": "bias_filter#0",
+"order": [
+"R20",
+"R21",
+"U10"
+]
+},
+{
+"above": "bias_filter#0",
+"kind": "trunk",
+"name": "N_C20_2",
+"order": []
+},
+{
+"above": "N_C20_2",
+"kind": "chain",
+"name": "pre_regulator#0",
+"order": [
+"U9",
+"Q3"
+]
+},
+{
+"above": "pre_regulator#0",
+"kind": "trunk",
+"name": "N_Q4_2",
+"order": []
+}
+],
+"sequence": [
+[
+"R20",
+"R21",
+"U10"
+],
+[
+"U9",
+"Q3"
+]
+],
+"spans": [
+{
+"from_wire": "PS_IN",
+"orientation": {
+"mirror": "",
+"rotation": 0
+},
+"reference": "R17",
+"to_wire": "N_Q4_2"
+},
+{
+"from_wire": "N_Q3_1",
+"orientation": {
+"mirror": "",
+"rotation": 0
+},
+"reference": "R18",
+"to_wire": "N_Q4_2"
+},
+{
+"from_wire": "PS_IN",
+"orientation": {
+"mirror": "",
+"rotation": 90
+},
+"reference": "TH1",
+"to_wire": "N_Q4_2"
+}
+],
+"version": 1
+},
+"gamma_sipm/plain": {
+"columns": [],
+"hangs": [
+{
+"host": "U10.3",
+"orientation": {
+"mirror": "",
+"rotation": 90
+},
+"rank": 0,
+"reference": "C22",
+"side": "below",
+"wire": "+29.6V"
+},
+{
+"host": "Q3.2",
+"orientation": {
+"mirror": "",
+"rotation": 90
+},
+"rank": 0,
+"reference": "C19",
+"side": "below",
+"wire": "N_C19_1"
+},
+{
+"host": "R20.1",
+"orientation": {
+"mirror": "",
+"rotation": 90
+},
+"rank": 0,
+"reference": "C20",
+"side": "below",
+"wire": "N_C20_2"
+},
+{
+"host": "R20.2",
+"orientation": {
+"mirror": "",
+"rotation": 90
+},
+"rank": 0,
+"reference": "C21",
+"side": "below",
+"wire": "N_C21_2"
+},
+{
+"host": "Q3.3",
+"orientation": {
+"mirror": "",
+"rotation": 180
+},
+"rank": 0,
+"reference": "R19",
+"side": "below",
+"wire": "N_Q3_3"
+},
+{
+"host": "U9.1",
+"orientation": {
+"mirror": "",
+"rotation": 90
+},
+"rank": 0,
+"reference": "C17",
+"side": "below",
+"wire": "PS_IN"
+}
+],
+"orientations": {
+"C17": {
+"mirror": "",
+"rotation": 90
+},
+"C19": {
+"mirror": "",
+"rotation": 90
+},
+"C20": {
+"mirror": "",
+"rotation": 90
+},
+"C21": {
+"mirror": "",
+"rotation": 90
+},
+"C22": {
+"mirror": "",
+"rotation": 90
+},
+"Q3": {
+"mirror": "",
+"rotation": 0
+},
+"Q4": {
+"mirror": "",
+"rotation": 0
+},
+"R17": {
+"mirror": "",
+"rotation": 0
+},
+"R18": {
+"mirror": "",
+"rotation": 0
+},
+"R19": {
+"mirror": "",
+"rotation": 180
+},
+"R20": {
+"mirror": "",
+"rotation": 90
+},
+"R21": {
+"mirror": "",
+"rotation": 90
+},
+"TH1": {
+"mirror": "",
+"rotation": 90
+},
+"U10": {
+"mirror": "",
+"rotation": 90
+},
+"U9": {
+"mirror": "",
+"rotation": 0
+}
+},
+"pins": {
+"Q3": "2",
+"R20": "2",
+"R21": "1",
+"U10": "3",
+"U9": "1"
+},
+"rows": [
+{
+"above": null,
+"kind": "chain",
+"name": "bias_filter#0",
+"order": [
+"R20",
+"R21",
+"U10"
+]
+},
+{
+"above": "bias_filter#0",
+"kind": "trunk",
+"name": "N_C20_2",
+"order": []
+},
+{
+"above": "N_C20_2",
+"kind": "chain",
+"name": "pre_regulator#0",
+"order": [
+"U9",
+"Q3"
+]
+},
+{
+"above": "pre_regulator#0",
+"kind": "trunk",
+"name": "N_Q4_2",
+"order": []
+}
+],
+"sequence": [
+[
+"R20",
+"R21",
+"U10"
+],
+[
+"U9",
+"Q3"
+]
+],
+"spans": [
+{
+"from_wire": "PS_IN",
+"orientation": {
+"mirror": "",
+"rotation": 0
+},
+"reference": "R17",
+"to_wire": "N_Q4_2"
+},
+{
+"from_wire": "N_Q3_1",
+"orientation": {
+"mirror": "",
+"rotation": 0
+},
+"reference": "R18",
+"to_wire": "N_Q4_2"
+},
+{
+"from_wire": "PS_IN",
+"orientation": {
+"mirror": "",
+"rotation": 90
+},
+"reference": "TH1",
+"to_wire": "N_Q4_2"
+}
+],
+"version": 1
+},
+"lm317/backbones": {
+"columns": [],
+"hangs": [
+{
+"host": "R5.2",
+"orientation": {
+"mirror": "",
+"rotation": 0
+},
+"rank": 0,
+"reference": "R2",
+"side": "below",
+"wire": "N_R2_1"
+},
+{
+"host": "T1.2",
+"orientation": {
+"mirror": "",
+"rotation": 0
+},
+"rank": 0,
+"reference": "R3",
+"side": "below",
+"wire": "N_R3_1"
+},
+{
+"host": "U1.1",
+"orientation": {
+"mirror": "",
+"rotation": 0
+},
+"rank": 0,
+"reference": "C2",
+"side": "below",
+"wire": "adj"
+},
+{
+"host": "U1.1",
+"orientation": {
+"mirror": "",
+"rotation": 0
+},
+"rank": 1,
+"reference": "R1",
+"side": "below",
+"wire": "adj"
+},
+{
+"host": "U1.2",
+"orientation": {
+"mirror": "",
+"rotation": 0
+},
+"rank": 0,
+"reference": "C3",
+"side": "below",
+"wire": "out"
+},
+{
+"host": "D1.1",
+"orientation": {
+"mirror": "",
+"rotation": 0
+},
+"rank": 0,
+"reference": "C1",
+"side": "below",
+"wire": "rect"
+}
+],
+"orientations": {
+"C1": {
+"mirror": "",
+"rotation": 0
+},
+"C2": {
+"mirror": "",
+"rotation": 0
+},
+"C3": {
+"mirror": "",
+"rotation": 0
+},
+"D1": {
+"mirror": "",
+"rotation": 0
+},
+"D2": {
+"mirror": "",
+"rotation": 0
+},
+"D3": {
+"mirror": "",
+"rotation": 270
+},
+"R1": {
+"mirror": "",
+"rotation": 0
+},
+"R2": {
+"mirror": "",
+"rotation": 0
+},
+"R3": {
+"mirror": "",
+"rotation": 0
+},
+"R4": {
+"mirror": "",
+"rotation": 0
+},
+"R5": {
+"mirror": "",
+"rotation": 90
+},
+"T1": {
+"mirror": "",
+"rotation": 0
+},
+"U1": {
+"mirror": "",
+"rotation": 0
+},
+"V1": {
+"mirror": "",
+"rotation": 0
+}
+},
+"pins": {
+"D1": "1",
+"R5": "1",
+"T1": "1",
+"U1": "3",
+"V1": "1"
+},
+"rows": [
+{
+"above": null,
+"kind": "side",
+"name": "N_D1_3",
+"order": []
+},
+{
+"above": "N_D1_3",
+"kind": "chain",
+"name": "source#0",
+"order": [
+"V1",
+"T1",
+"D1",
+"U1",
+"R5"
+]
+},
+{
+"above": "source#0",
+"kind": "side",
+"name": "N_D1_4",
+"order": []
+},
+{
+"above": "N_D1_4",
+"kind": "trunk",
+"name": "adj",
+"order": []
+}
+],
+"sequence": [
+[
+"V1",
+"T1",
+"D1",
+"U1",
+"R5"
+]
+],
+"spans": [
+{
+"from_wire": "rect",
+"orientation": {
+"mirror": "",
+"rotation": 0
+},
+"reference": "D2",
+"to_wire": "out"
+},
+{
+"from_wire": "out",
+"orientation": {
+"mirror": "",
+"rotation": 270
+},
+"reference": "D3",
+"to_wire": "adj"
+},
+{
+"from_wire": "out",
+"orientation": {
+"mirror": "",
+"rotation": 0
+},
+"reference": "R4",
+"to_wire": "adj"
+}
+],
+"version": 1
+},
+"lm317/plain": {
+"columns": [],
+"hangs": [
+{
+"host": "R5.2",
+"orientation": {
+"mirror": "",
+"rotation": 0
+},
+"rank": 0,
+"reference": "R2",
+"side": "below",
+"wire": "N_R2_1"
+},
+{
+"host": "T1.2",
+"orientation": {
+"mirror": "",
+"rotation": 0
+},
+"rank": 0,
+"reference": "R3",
+"side": "below",
+"wire": "N_R3_1"
+},
+{
+"host": "U1.1",
+"orientation": {
+"mirror": "",
+"rotation": 0
+},
+"rank": 0,
+"reference": "C2",
+"side": "below",
+"wire": "adj"
+},
+{
+"host": "U1.1",
+"orientation": {
+"mirror": "",
+"rotation": 0
+},
+"rank": 1,
+"reference": "R1",
+"side": "below",
+"wire": "adj"
+},
+{
+"host": "U1.2",
+"orientation": {
+"mirror": "",
+"rotation": 0
+},
+"rank": 0,
+"reference": "C3",
+"side": "below",
+"wire": "out"
+},
+{
+"host": "D1.1",
+"orientation": {
+"mirror": "",
+"rotation": 0
+},
+"rank": 0,
+"reference": "C1",
+"side": "below",
+"wire": "rect"
+}
+],
+"orientations": {
+"C1": {
+"mirror": "",
+"rotation": 0
+},
+"C2": {
+"mirror": "",
+"rotation": 0
+},
+"C3": {
+"mirror": "",
+"rotation": 0
+},
+"D1": {
+"mirror": "",
+"rotation": 0
+},
+"D2": {
+"mirror": "",
+"rotation": 0
+},
+"D3": {
+"mirror": "",
+"rotation": 270
+},
+"R1": {
+"mirror": "",
+"rotation": 0
+},
+"R2": {
+"mirror": "",
+"rotation": 0
+},
+"R3": {
+"mirror": "",
+"rotation": 0
+},
+"R4": {
+"mirror": "",
+"rotation": 0
+},
+"R5": {
+"mirror": "",
+"rotation": 90
+},
+"T1": {
+"mirror": "",
+"rotation": 0
+},
+"U1": {
+"mirror": "",
+"rotation": 0
+},
+"V1": {
+"mirror": "",
+"rotation": 0
+}
+},
+"pins": {
+"D1": "1",
+"R5": "1",
+"T1": "1",
+"U1": "3",
+"V1": "1"
+},
+"rows": [
+{
+"above": null,
+"kind": "side",
+"name": "N_D1_3",
+"order": []
+},
+{
+"above": "N_D1_3",
+"kind": "chain",
+"name": "source#0",
+"order": [
+"V1",
+"T1",
+"D1",
+"U1",
+"R5"
+]
+},
+{
+"above": "source#0",
+"kind": "side",
+"name": "N_D1_4",
+"order": []
+},
+{
+"above": "N_D1_4",
+"kind": "trunk",
+"name": "adj",
+"order": []
+}
+],
+"sequence": [
+[
+"V1",
+"T1",
+"D1",
+"U1",
+"R5"
+]
+],
+"spans": [
+{
+"from_wire": "rect",
+"orientation": {
+"mirror": "",
+"rotation": 0
+},
+"reference": "D2",
+"to_wire": "out"
+},
+{
+"from_wire": "out",
+"orientation": {
+"mirror": "",
+"rotation": 270
+},
+"reference": "D3",
+"to_wire": "adj"
+},
+{
+"from_wire": "out",
+"orientation": {
+"mirror": "",
+"rotation": 0
+},
+"reference": "R4",
+"to_wire": "adj"
+}
+],
+"version": 1
+},
+"opamp/backbones": {
+"columns": [
+{
+"order": [
+"V1",
+"V2"
+],
+"orientations": [
+{
+"mirror": "",
+"rotation": 0
+},
+{
+"mirror": "",
+"rotation": 0
+}
+],
+"pin": ""
+}
+],
+"hangs": [
+{
+"host": "Q1.2",
+"orientation": {
+"mirror": "",
+"rotation": 0
+},
+"rank": 0,
+"reference": "R4",
+"side": "above",
+"wire": "N_C1_2"
+},
+{
+"host": "Q1.2",
+"orientation": {
+"mirror": "",
+"rotation": 0
+},
+"rank": 0,
+"reference": "R3",
+"side": "below",
+"wire": "N_C1_2"
+},
+{
+"host": "Q1.1",
+"orientation": {
+"mirror": "",
+"rotation": 0
+},
+"rank": 0,
+"reference": "R5",
+"side": "above",
+"wire": "N_C2_1"
+},
+{
+"host": "Q1.3",
+"orientation": {
+"mirror": "",
+"rotation": 0
+},
+"rank": 0,
+"reference": "R6",
+"side": "below",
+"wire": "N_Q1_3"
+},
+{
+"host": "C2.2",
+"orientation": {
+"mirror": "",
+"rotation": 0
+},
+"rank": 0,
+"reference": "R7",
+"side": "below",
+"wire": "outb"
+}
+],
+"orientations": {
+"C1": {
+"mirror": "",
+"rotation": 90
+},
+"C2": {
+"mirror": "",
+"rotation": 90
+},
+"Q1": {
+"mirror": "",
+"rotation": 0
+},
+"R1": {
+"mirror": "",
+"rotation": 270
+},
+"R2": {
+"mirror": "",
+"rotation": 270
+},
+"R3": {
+"mirror": "",
+"rotation": 0
+},
+"R4": {
+"mirror": "",
+"rotation": 0
+},
+"R5": {
+"mirror": "",
+"rotation": 0
+},
+"R6": {
+"mirror": "",
+"rotation": 0
+},
+"R7": {
+"mirror": "",
+"rotation": 0
+},
+"U1": {
+"mirror": "",
+"rotation": 0
+},
+"V1": {
+"mirror": "",
+"rotation": 0
+},
+"V2": {
+"mirror": "",
+"rotation": 0
+},
+"V3": {
+"mirror": "",
+"rotation": 0
+}
+},
+"pins": {
+"C1": "1",
+"C2": "1",
+"Q1": "2",
+"R2": "1",
+"U1": "2",
+"V3": "1"
+},
+"rows": [
+{
+"above": null,
+"kind": "chain",
+"name": "bjt_stage#0",
+"order": [
+"C2"
+]
+},
+{
+"above": "bjt_stage#0",
+"kind": "chain",
+"name": "source#0",
+"order": [
+"V3",
+"C1",
+"Q1"
+]
+},
+{
+"above": "source#0",
+"kind": "chain",
+"name": "opamp_stage#0",
+"order": [
+"R2",
+"U1"
+]
+}
+],
+"sequence": [
+[
+"V3",
+"C1",
+"Q1",
+"C2"
+],
+[
+"R2",
+"U1"
+]
+],
+"spans": [
+{
+"from_wire": "N_R1_2",
+"orientation": {
+"mirror": "",
+"rotation": 270
+},
+"reference": "R1",
+"to_wire": "out"
+}
+],
+"version": 1
+},
+"opamp/plain": {
+"columns": [
+{
+"order": [
+"V1",
+"V2"
+],
+"orientations": [
+{
+"mirror": "",
+"rotation": 0
+},
+{
+"mirror": "",
+"rotation": 0
+}
+],
+"pin": ""
+}
+],
+"hangs": [
+{
+"host": "Q1.2",
+"orientation": {
+"mirror": "",
+"rotation": 0
+},
+"rank": 0,
+"reference": "R4",
+"side": "above",
+"wire": "N_C1_2"
+},
+{
+"host": "Q1.2",
+"orientation": {
+"mirror": "",
+"rotation": 0
+},
+"rank": 0,
+"reference": "R3",
+"side": "below",
+"wire": "N_C1_2"
+},
+{
+"host": "Q1.1",
+"orientation": {
+"mirror": "",
+"rotation": 0
+},
+"rank": 0,
+"reference": "R5",
+"side": "above",
+"wire": "N_C2_1"
+},
+{
+"host": "Q1.3",
+"orientation": {
+"mirror": "",
+"rotation": 0
+},
+"rank": 0,
+"reference": "R6",
+"side": "below",
+"wire": "N_Q1_3"
+},
+{
+"host": "C2.2",
+"orientation": {
+"mirror": "",
+"rotation": 0
+},
+"rank": 0,
+"reference": "R7",
+"side": "below",
+"wire": "outb"
+}
+],
+"orientations": {
+"C1": {
+"mirror": "",
+"rotation": 90
+},
+"C2": {
+"mirror": "",
+"rotation": 90
+},
+"Q1": {
+"mirror": "",
+"rotation": 0
+},
+"R1": {
+"mirror": "",
+"rotation": 270
+},
+"R2": {
+"mirror": "",
+"rotation": 270
+},
+"R3": {
+"mirror": "",
+"rotation": 0
+},
+"R4": {
+"mirror": "",
+"rotation": 0
+},
+"R5": {
+"mirror": "",
+"rotation": 0
+},
+"R6": {
+"mirror": "",
+"rotation": 0
+},
+"R7": {
+"mirror": "",
+"rotation": 0
+},
+"U1": {
+"mirror": "",
+"rotation": 0
+},
+"V1": {
+"mirror": "",
+"rotation": 0
+},
+"V2": {
+"mirror": "",
+"rotation": 0
+},
+"V3": {
+"mirror": "",
+"rotation": 0
+}
+},
+"pins": {
+"C1": "1",
+"C2": "1",
+"Q1": "2",
+"R2": "1",
+"U1": "2",
+"V3": "1"
+},
+"rows": [
+{
+"above": null,
+"kind": "chain",
+"name": "bjt_stage#0",
+"order": [
+"C2"
+]
+},
+{
+"above": "bjt_stage#0",
+"kind": "chain",
+"name": "source#0",
+"order": [
+"V3",
+"C1",
+"Q1"
+]
+},
+{
+"above": "source#0",
+"kind": "chain",
+"name": "opamp_stage#0",
+"order": [
+"R2",
+"U1"
+]
+}
+],
+"sequence": [
+[
+"V3",
+"C1",
+"Q1",
+"C2"
+],
+[
+"R2",
+"U1"
+]
+],
+"spans": [
+{
+"from_wire": "N_R1_2",
+"orientation": {
+"mirror": "",
+"rotation": 270
+},
+"reference": "R1",
+"to_wire": "out"
+}
+],
+"version": 1
+},
+"piaa_power/backbones": {
+"columns": [],
+"hangs": [
+{
+"host": "U10.2",
+"orientation": {
+"mirror": "",
+"rotation": 0
+},
+"rank": 0,
+"reference": "C17",
+"side": "below",
+"wire": "+3V3"
+},
+{
+"host": "U9.4",
+"orientation": {
+"mirror": "",
+"rotation": 0
+},
+"rank": 0,
+"reference": "C16",
+"side": "below",
+"wire": "+5V"
+},
+{
+"host": "U9.4",
+"orientation": {
+"mirror": "",
+"rotation": 90
+},
+"rank": 1,
+"reference": "D17",
+"side": "below",
+"wire": "+5V"
+},
+{
+"host": "U9.1",
+"orientation": {
+"mirror": "",
+"rotation": 0
+},
+"rank": 0,
+"reference": "C15",
+"side": "below",
+"wire": "N_C15_1"
+},
+{
+"host": "U9.2",
+"orientation": {
+"mirror": "",
+"rotation": 0
+},
+"rank": 0,
+"reference": "L1",
+"side": "above",
+"wire": "N_D15_2"
+},
+{
+"host": "U9.2",
+"orientation": {
+"mirror": "",
+"rotation": 90
+},
+"rank": 0,
+"reference": "D15",
+"side": "below",
+"wire": "N_D15_2"
+},
+{
+"host": "R32.2",
+"orientation": {
+"mirror": "",
+"rotation": 90
+},
+"rank": 0,
+"reference": "D18",
+"side": "below",
+"wire": "N_D18_2"
+}
+],
+"orientations": {
+"C15": {
+"mirror": "",
+"rotation": 0
+},
+"C16": {
+"mirror": "",
+"rotation": 0
+},
+"C17": {
+"mirror": "",
+"rotation": 0
+},
+"D14": {
+"mirror": "",
+"rotation": 0
+},
+"D15": {
+"mirror": "",
+"rotation": 90
+},
+"D16": {
+"mirror": "",
+"rotation": 0
+},
+"D17": {
+"mirror": "",
+"rotation": 90
+},
+"D18": {
+"mirror": "",
+"rotation": 90
+},
+"F7": {
+"mirror": "",
+"rotation": 0
+},
+"J8": {
+"mirror": "",
+"rotation": 180
+},
+"L1": {
+"mirror": "",
+"rotation": 0
+},
+"R32": {
+"mirror": "",
+"rotation": 90
+},
+"U10": {
+"mirror": "",
+"rotation": 0
+},
+"U9": {
+"mirror": "",
+"rotation": 0
+}
+},
+"pins": {
+"D14": "1",
+"D16": "1",
+"F7": "1",
+"J8": "1",
+"R32": "",
+"U10": "3",
+"U9": "1"
+},
+"rows": [
+{
+"above": null,
+"kind": "chain",
+"name": "input#0",
+"order": [
+"J8",
+"D14",
+"F7",
+"U9",
+"D16",
+"U10"
+]
+},
+{
+"above": "input#0",
+"kind": "chain",
+"name": "power_led#0",
+"order": [
+"R32"
+]
+}
+],
+"sequence": [
+[
+"J8",
+"D14",
+"F7",
+"U9",
+"D16",
+"U10"
+],
+[
+"R32"
+]
+],
+"spans": [],
+"version": 1
+},
+"piaa_power/plain": {
+"columns": [],
+"hangs": [
+{
+"host": "U10.2",
+"orientation": {
+"mirror": "",
+"rotation": 0
+},
+"rank": 0,
+"reference": "C17",
+"side": "below",
+"wire": "+3V3"
+},
+{
+"host": "U9.4",
+"orientation": {
+"mirror": "",
+"rotation": 0
+},
+"rank": 0,
+"reference": "C16",
+"side": "below",
+"wire": "+5V"
+},
+{
+"host": "U9.4",
+"orientation": {
+"mirror": "",
+"rotation": 90
+},
+"rank": 1,
+"reference": "D17",
+"side": "below",
+"wire": "+5V"
+},
+{
+"host": "U9.1",
+"orientation": {
+"mirror": "",
+"rotation": 0
+},
+"rank": 0,
+"reference": "C15",
+"side": "below",
+"wire": "N_C15_1"
+},
+{
+"host": "U9.2",
+"orientation": {
+"mirror": "",
+"rotation": 0
+},
+"rank": 0,
+"reference": "L1",
+"side": "above",
+"wire": "N_D15_2"
+},
+{
+"host": "U9.2",
+"orientation": {
+"mirror": "",
+"rotation": 90
+},
+"rank": 0,
+"reference": "D15",
+"side": "below",
+"wire": "N_D15_2"
+},
+{
+"host": "R32.2",
+"orientation": {
+"mirror": "",
+"rotation": 90
+},
+"rank": 0,
+"reference": "D18",
+"side": "below",
+"wire": "N_D18_2"
+}
+],
+"orientations": {
+"C15": {
+"mirror": "",
+"rotation": 0
+},
+"C16": {
+"mirror": "",
+"rotation": 0
+},
+"C17": {
+"mirror": "",
+"rotation": 0
+},
+"D14": {
+"mirror": "",
+"rotation": 0
+},
+"D15": {
+"mirror": "",
+"rotation": 90
+},
+"D16": {
+"mirror": "",
+"rotation": 0
+},
+"D17": {
+"mirror": "",
+"rotation": 90
+},
+"D18": {
+"mirror": "",
+"rotation": 90
+},
+"F7": {
+"mirror": "",
+"rotation": 0
+},
+"J8": {
+"mirror": "",
+"rotation": 180
+},
+"L1": {
+"mirror": "",
+"rotation": 0
+},
+"R32": {
+"mirror": "",
+"rotation": 90
+},
+"U10": {
+"mirror": "",
+"rotation": 0
+},
+"U9": {
+"mirror": "",
+"rotation": 0
+}
+},
+"pins": {
+"D14": "1",
+"D16": "1",
+"F7": "1",
+"J8": "1",
+"R32": "",
+"U10": "3",
+"U9": "1"
+},
+"rows": [
+{
+"above": null,
+"kind": "chain",
+"name": "input#0",
+"order": [
+"J8",
+"D14",
+"F7",
+"U9",
+"D16",
+"U10"
+]
+},
+{
+"above": "input#0",
+"kind": "chain",
+"name": "power_led#0",
+"order": [
+"R32"
+]
+}
+],
+"sequence": [
+[
+"J8",
+"D14",
+"F7",
+"U9",
+"D16",
+"U10"
+],
+[
+"R32"
+]
+],
+"spans": [],
+"version": 1
+},
+"piaa_power/power_rails": {
+"columns": [],
+"hangs": [
+{
+"host": "U10.2",
+"orientation": {
+"mirror": "",
+"rotation": 0
+},
+"rank": 0,
+"reference": "C17",
+"side": "below",
+"wire": "+3V3"
+},
+{
+"host": "U9.4",
+"orientation": {
+"mirror": "",
+"rotation": 0
+},
+"rank": 0,
+"reference": "C16",
+"side": "below",
+"wire": "+5V"
+},
+{
+"host": "U9.4",
+"orientation": {
+"mirror": "",
+"rotation": 90
+},
+"rank": 1,
+"reference": "D17",
+"side": "below",
+"wire": "+5V"
+},
+{
+"host": "U9.1",
+"orientation": {
+"mirror": "",
+"rotation": 0
+},
+"rank": 0,
+"reference": "C15",
+"side": "below",
+"wire": "N_C15_1"
+},
+{
+"host": "U9.2",
+"orientation": {
+"mirror": "",
+"rotation": 0
+},
+"rank": 0,
+"reference": "L1",
+"side": "above",
+"wire": "N_D15_2"
+},
+{
+"host": "U9.2",
+"orientation": {
+"mirror": "",
+"rotation": 90
+},
+"rank": 0,
+"reference": "D15",
+"side": "below",
+"wire": "N_D15_2"
+},
+{
+"host": "R32.2",
+"orientation": {
+"mirror": "",
+"rotation": 90
+},
+"rank": 0,
+"reference": "D18",
+"side": "below",
+"wire": "N_D18_2"
+}
+],
+"orientations": {
+"C15": {
+"mirror": "",
+"rotation": 0
+},
+"C16": {
+"mirror": "",
+"rotation": 0
+},
+"C17": {
+"mirror": "",
+"rotation": 0
+},
+"D14": {
+"mirror": "",
+"rotation": 0
+},
+"D15": {
+"mirror": "",
+"rotation": 90
+},
+"D16": {
+"mirror": "",
+"rotation": 0
+},
+"D17": {
+"mirror": "",
+"rotation": 90
+},
+"D18": {
+"mirror": "",
+"rotation": 90
+},
+"F7": {
+"mirror": "",
+"rotation": 0
+},
+"J8": {
+"mirror": "",
+"rotation": 180
+},
+"L1": {
+"mirror": "",
+"rotation": 0
+},
+"R32": {
+"mirror": "",
+"rotation": 90
+},
+"U10": {
+"mirror": "",
+"rotation": 0
+},
+"U9": {
+"mirror": "",
+"rotation": 0
+}
+},
+"pins": {
+"D14": "1",
+"D16": "1",
+"F7": "1",
+"J8": "1",
+"R32": "",
+"U10": "3",
+"U9": "1"
+},
+"rows": [
+{
+"above": null,
+"kind": "chain",
+"name": "input#0",
+"order": [
+"J8",
+"D14",
+"F7",
+"U9",
+"D16",
+"U10"
+]
+},
+{
+"above": "input#0",
+"kind": "chain",
+"name": "power_led#0",
+"order": [
+"R32"
+]
+}
+],
+"sequence": [
+[
+"J8",
+"D14",
+"F7",
+"U9",
+"D16",
+"U10"
+],
+[
+"R32"
+]
+],
+"spans": [],
+"version": 1
+},
+"piaa_power/power_rails_backbones": {
+"backbones": {
+"+24V": {
+"pins": [
+[
+"D14",
+"1"
+],
+[
+"J8",
+"1"
+]
+],
+"symbol_pin": [
+"J8",
+"1"
+]
+},
+"+3V3": {
+"pins": [
+[
+"C17",
+"1"
+],
+[
+"U10",
+"2"
+]
+],
+"symbol_pin": [
+"U10",
+"2"
+]
+},
+"+5V": {
+"pins": [
+[
+"C16",
+"1"
+],
+[
+"D16",
+"1"
+],
+[
+"D17",
+"2"
+],
+[
+"L1",
+"1"
+],
+[
+"R32",
+"1"
+],
+[
+"U10",
+"3"
+],
+[
+"U9",
+"4"
+]
+],
+"symbol_pin": [
+"U9",
+"4"
+]
+}
+},
+"columns": [],
+"hangs": [
+{
+"host": "U10.2",
+"orientation": {
+"mirror": "",
+"rotation": 0
+},
+"rank": 0,
+"reference": "C17",
+"side": "below",
+"wire": "+3V3"
+},
+{
+"host": "U9.4",
+"orientation": {
+"mirror": "",
+"rotation": 90
+},
+"rank": 0,
+"reference": "D16",
+"side": "above",
+"wire": "+5V"
+},
+{
+"host": "U9.4",
+"orientation": {
+"mirror": "",
+"rotation": 0
+},
+"rank": 0,
+"reference": "C16",
+"side": "below",
+"wire": "+5V"
+},
+{
+"host": "U9.4",
+"orientation": {
+"mirror": "",
+"rotation": 90
+},
+"rank": 1,
+"reference": "D17",
+"side": "below",
+"wire": "+5V"
+},
+{
+"host": "U9.4",
+"orientation": {
+"mirror": "",
+"rotation": 0
+},
+"rank": 2,
+"reference": "R32",
+"side": "below",
+"wire": "+5V"
+},
+{
+"host": "U9.1",
+"orientation": {
+"mirror": "",
+"rotation": 0
+},
+"rank": 0,
+"reference": "C15",
+"side": "below",
+"wire": "N_C15_1"
+},
+{
+"host": "U9.2",
+"orientation": {
+"mirror": "",
+"rotation": 0
+},
+"rank": 0,
+"reference": "L1",
+"side": "above",
+"wire": "N_D15_2"
+},
+{
+"host": "U9.2",
+"orientation": {
+"mirror": "",
+"rotation": 90
+},
+"rank": 0,
+"reference": "D15",
+"side": "below",
+"wire": "N_D15_2"
+},
+{
+"host": "R32.2",
+"orientation": {
+"mirror": "",
+"rotation": 90
+},
+"rank": 0,
+"reference": "D18",
+"side": "below",
+"wire": "N_D18_2"
+}
+],
+"orientations": {
+"C15": {
+"mirror": "",
+"rotation": 0
+},
+"C16": {
+"mirror": "",
+"rotation": 0
+},
+"C17": {
+"mirror": "",
+"rotation": 0
+},
+"D14": {
+"mirror": "",
+"rotation": 0
+},
+"D15": {
+"mirror": "",
+"rotation": 90
+},
+"D16": {
+"mirror": "",
+"rotation": 90
+},
+"D17": {
+"mirror": "",
+"rotation": 90
+},
+"D18": {
+"mirror": "",
+"rotation": 90
+},
+"F7": {
+"mirror": "",
+"rotation": 0
+},
+"J8": {
+"mirror": "",
+"rotation": 180
+},
+"L1": {
+"mirror": "",
+"rotation": 0
+},
+"R32": {
+"mirror": "",
+"rotation": 0
+},
+"U10": {
+"mirror": "",
+"rotation": 0
+},
+"U9": {
+"mirror": "",
+"rotation": 0
+}
+},
+"pins": {
+"D14": "1",
+"F7": "1",
+"J8": "1",
+"U10": "3",
+"U9": "1"
+},
+"rows": [
+{
+"above": null,
+"kind": "chain",
+"name": "input#0",
+"order": [
+"J8",
+"D14",
+"F7",
+"U9",
+"U10"
+]
+}
+],
+"sequence": [
+[
+"J8",
+"D14",
+"F7",
+"U9",
+"U10"
+]
+],
+"spans": [],
+"version": 1
+},
+"pico_hbridge/backbones": {
+"columns": [
+{
+"order": [
+"Q1",
+"Q3"
+],
+"orientations": [
+{
+"mirror": "",
+"rotation": 0
+},
+{
+"mirror": "",
+"rotation": 0
+}
+],
+"pin": "net:N_M1_1"
+},
+{
+"order": [
+"Q2",
+"Q4"
+],
+"orientations": [
+{
+"mirror": "y",
+"rotation": 0
+},
+{
+"mirror": "y",
+"rotation": 0
+}
+],
+"pin": "net:N_M1_2"
+}
+],
+"hangs": [
+{
+"host": "Q1.1",
+"orientation": {
+"mirror": "",
+"rotation": 90
+},
+"rank": 0,
+"reference": "R1",
+"side": "left",
+"wire": "N_Q1_1"
+},
+{
+"host": "Q2.1",
+"orientation": {
+"mirror": "",
+"rotation": 90
+},
+"rank": 0,
+"reference": "R4",
+"side": "right",
+"wire": "N_Q2_1"
+},
+{
+"host": "Q3.1",
+"orientation": {
+"mirror": "",
+"rotation": 90
+},
+"rank": 0,
+"reference": "R2",
+"side": "left",
+"wire": "N_Q3_1"
+},
+{
+"host": "Q4.1",
+"orientation": {
+"mirror": "",
+"rotation": 90
+},
+"rank": 0,
+"reference": "R3",
+"side": "right",
+"wire": "N_Q4_1"
+}
+],
+"orientations": {
+"J1": {
+"mirror": "",
+"rotation": 0
+},
+"M1": {
+"mirror": "",
+"rotation": 90
+},
+"Q1": {
+"mirror": "",
+"rotation": 0
+},
+"Q2": {
+"mirror": "y",
+"rotation": 0
+},
+"Q3": {
+"mirror": "",
+"rotation": 0
+},
+"Q4": {
+"mirror": "y",
+"rotation": 0
+},
+"R1": {
+"mirror": "",
+"rotation": 90
+},
+"R2": {
+"mirror": "",
+"rotation": 90
+},
+"R3": {
+"mirror": "",
+"rotation": 90
+},
+"R4": {
+"mirror": "",
+"rotation": 90
+}
+},
+"pins": {
+"J1": "1"
+},
+"rows": [
+{
+"above": null,
+"kind": "chain",
+"name": "header#0",
+"order": [
+"J1"
+]
+}
+],
+"sequence": [
+[
+"J1"
+]
+],
+"spans": [
+{
+"from_wire": "N_M1_1",
+"orientation": {
+"mirror": "",
+"rotation": 90
+},
+"reference": "M1",
+"to_wire": "N_M1_2"
+}
+],
+"version": 1
+},
+"pico_hbridge/plain": {
+"columns": [
+{
+"order": [
+"Q1",
+"Q3"
+],
+"orientations": [
+{
+"mirror": "",
+"rotation": 0
+},
+{
+"mirror": "",
+"rotation": 0
+}
+],
+"pin": "net:N_M1_1"
+},
+{
+"order": [
+"Q2",
+"Q4"
+],
+"orientations": [
+{
+"mirror": "y",
+"rotation": 0
+},
+{
+"mirror": "y",
+"rotation": 0
+}
+],
+"pin": "net:N_M1_2"
+}
+],
+"hangs": [
+{
+"host": "Q1.1",
+"orientation": {
+"mirror": "",
+"rotation": 90
+},
+"rank": 0,
+"reference": "R1",
+"side": "left",
+"wire": "N_Q1_1"
+},
+{
+"host": "Q2.1",
+"orientation": {
+"mirror": "",
+"rotation": 90
+},
+"rank": 0,
+"reference": "R4",
+"side": "right",
+"wire": "N_Q2_1"
+},
+{
+"host": "Q3.1",
+"orientation": {
+"mirror": "",
+"rotation": 90
+},
+"rank": 0,
+"reference": "R2",
+"side": "left",
+"wire": "N_Q3_1"
+},
+{
+"host": "Q4.1",
+"orientation": {
+"mirror": "",
+"rotation": 90
+},
+"rank": 0,
+"reference": "R3",
+"side": "right",
+"wire": "N_Q4_1"
+}
+],
+"orientations": {
+"J1": {
+"mirror": "",
+"rotation": 0
+},
+"M1": {
+"mirror": "",
+"rotation": 90
+},
+"Q1": {
+"mirror": "",
+"rotation": 0
+},
+"Q2": {
+"mirror": "y",
+"rotation": 0
+},
+"Q3": {
+"mirror": "",
+"rotation": 0
+},
+"Q4": {
+"mirror": "y",
+"rotation": 0
+},
+"R1": {
+"mirror": "",
+"rotation": 90
+},
+"R2": {
+"mirror": "",
+"rotation": 90
+},
+"R3": {
+"mirror": "",
+"rotation": 90
+},
+"R4": {
+"mirror": "",
+"rotation": 90
+}
+},
+"pins": {
+"J1": "1"
+},
+"rows": [
+{
+"above": null,
+"kind": "chain",
+"name": "header#0",
+"order": [
+"J1"
+]
+}
+],
+"sequence": [
+[
+"J1"
+]
+],
+"spans": [
+{
+"from_wire": "N_M1_1",
+"orientation": {
+"mirror": "",
+"rotation": 90
+},
+"reference": "M1",
+"to_wire": "N_M1_2"
+}
+],
+"version": 1
+},
+"pmod_hv/backbones": {
+"columns": [],
+"hangs": [
+{
+"host": "J7.1",
+"orientation": {
+"mirror": "",
+"rotation": 180
+},
+"rank": 0,
+"reference": "C10",
+"side": "below",
+"wire": "+5V"
+},
+{
+"host": "B1.7",
+"orientation": {
+"mirror": "",
+"rotation": 180
+},
+"rank": 0,
+"reference": "C13",
+"side": "below",
+"wire": "+HV"
+},
+{
+"host": "B1.5",
+"orientation": {
+"mirror": "",
+"rotation": 180
+},
+"rank": 0,
+"reference": "C12",
+"side": "below",
+"wire": "-HV"
+},
+{
+"host": "B1.2",
+"orientation": {
+"mirror": "",
+"rotation": 180
+},
+"rank": 0,
+"reference": "C11",
+"side": "below",
+"wire": "N_B1_2"
+}
+],
+"orientations": {
+"B1": {
+"mirror": "",
+"rotation": 0
+},
+"C10": {
+"mirror": "",
+"rotation": 180
+},
+"C11": {
+"mirror": "",
+"rotation": 180
+},
+"C12": {
+"mirror": "",
+"rotation": 180
+},
+"C13": {
+"mirror": "",
+"rotation": 180
+},
+"J5": {
+"mirror": "x",
+"rotation": 0
+},
+"J7": {
+"mirror": "",
+"rotation": 180
+},
+"L1": {
+"mirror": "",
+"rotation": 90
+}
+},
+"pins": {
+"B1": "2",
+"J5": "3",
+"J7": "1",
+"L1": "1"
+},
+"rows": [
+{
+"above": null,
+"kind": "chain",
+"name": "input_filter#0",
+"order": [
+"J7",
+"L1",
+"B1"
+]
+},
+{
+"above": "input_filter#0",
+"kind": "chain",
+"name": "hv_output#0",
+"order": [
+"J5"
+]
+}
+],
+"sequence": [
+[
+"J7",
+"L1",
+"B1"
+],
+[
+"J5"
+]
+],
+"spans": [],
+"version": 1
+},
+"pmod_hv/plain": {
+"columns": [],
+"hangs": [
+{
+"host": "J7.1",
+"orientation": {
+"mirror": "",
+"rotation": 180
+},
+"rank": 0,
+"reference": "C10",
+"side": "below",
+"wire": "+5V"
+},
+{
+"host": "B1.7",
+"orientation": {
+"mirror": "",
+"rotation": 180
+},
+"rank": 0,
+"reference": "C13",
+"side": "below",
+"wire": "+HV"
+},
+{
+"host": "B1.5",
+"orientation": {
+"mirror": "",
+"rotation": 180
+},
+"rank": 0,
+"reference": "C12",
+"side": "below",
+"wire": "-HV"
+},
+{
+"host": "B1.2",
+"orientation": {
+"mirror": "",
+"rotation": 180
+},
+"rank": 0,
+"reference": "C11",
+"side": "below",
+"wire": "N_B1_2"
+}
+],
+"orientations": {
+"B1": {
+"mirror": "",
+"rotation": 0
+},
+"C10": {
+"mirror": "",
+"rotation": 180
+},
+"C11": {
+"mirror": "",
+"rotation": 180
+},
+"C12": {
+"mirror": "",
+"rotation": 180
+},
+"C13": {
+"mirror": "",
+"rotation": 180
+},
+"J5": {
+"mirror": "x",
+"rotation": 0
+},
+"J7": {
+"mirror": "",
+"rotation": 180
+},
+"L1": {
+"mirror": "",
+"rotation": 90
+}
+},
+"pins": {
+"B1": "2",
+"J5": "3",
+"J7": "1",
+"L1": "1"
+},
+"rows": [
+{
+"above": null,
+"kind": "chain",
+"name": "input_filter#0",
+"order": [
+"J7",
+"L1",
+"B1"
+]
+},
+{
+"above": "input_filter#0",
+"kind": "chain",
+"name": "hv_output#0",
+"order": [
+"J5"
+]
+}
+],
+"sequence": [
+[
+"J7",
+"L1",
+"B1"
+],
+[
+"J5"
+]
+],
+"spans": [],
+"version": 1
+},
+"pmod_hv/power_rails": {
+"columns": [],
+"hangs": [
+{
+"host": "J7.1",
+"orientation": {
+"mirror": "",
+"rotation": 180
+},
+"rank": 0,
+"reference": "C10",
+"side": "below",
+"wire": "+5V"
+},
+{
+"host": "B1.7",
+"orientation": {
+"mirror": "",
+"rotation": 180
+},
+"rank": 0,
+"reference": "C13",
+"side": "below",
+"wire": "+HV"
+},
+{
+"host": "B1.5",
+"orientation": {
+"mirror": "",
+"rotation": 180
+},
+"rank": 0,
+"reference": "C12",
+"side": "below",
+"wire": "-HV"
+},
+{
+"host": "B1.2",
+"orientation": {
+"mirror": "",
+"rotation": 180
+},
+"rank": 0,
+"reference": "C11",
+"side": "below",
+"wire": "N_B1_2"
+}
+],
+"orientations": {
+"B1": {
+"mirror": "",
+"rotation": 0
+},
+"C10": {
+"mirror": "",
+"rotation": 180
+},
+"C11": {
+"mirror": "",
+"rotation": 180
+},
+"C12": {
+"mirror": "",
+"rotation": 180
+},
+"C13": {
+"mirror": "",
+"rotation": 180
+},
+"J5": {
+"mirror": "x",
+"rotation": 0
+},
+"J7": {
+"mirror": "",
+"rotation": 180
+},
+"L1": {
+"mirror": "",
+"rotation": 90
+}
+},
+"pins": {
+"B1": "2",
+"J5": "3",
+"J7": "1",
+"L1": "1"
+},
+"rows": [
+{
+"above": null,
+"kind": "chain",
+"name": "input_filter#0",
+"order": [
+"J7",
+"L1",
+"B1"
+]
+},
+{
+"above": "input_filter#0",
+"kind": "chain",
+"name": "hv_output#0",
+"order": [
+"J5"
+]
+}
+],
+"sequence": [
+[
+"J7",
+"L1",
+"B1"
+],
+[
+"J5"
+]
+],
+"spans": [],
+"version": 1
+},
+"pmod_hv/power_rails_backbones": {
+"backbones": {
+"+5V": {
+"pins": [
+[
+"C10",
+"2"
+],
+[
+"J7",
+"1"
+],
+[
+"L1",
+"1"
+]
+],
+"symbol_pin": [
+"J7",
+"1"
+]
+}
+},
+"columns": [],
+"hangs": [
+{
+"host": "J7.1",
+"orientation": {
+"mirror": "",
+"rotation": 180
+},
+"rank": 0,
+"reference": "C10",
+"side": "below",
+"wire": "+5V"
+},
+{
+"host": "B1.7",
+"orientation": {
+"mirror": "",
+"rotation": 180
+},
+"rank": 0,
+"reference": "C13",
+"side": "below",
+"wire": "+HV"
+},
+{
+"host": "B1.5",
+"orientation": {
+"mirror": "",
+"rotation": 180
+},
+"rank": 0,
+"reference": "C12",
+"side": "below",
+"wire": "-HV"
+},
+{
+"host": "B1.2",
+"orientation": {
+"mirror": "",
+"rotation": 180
+},
+"rank": 0,
+"reference": "C11",
+"side": "below",
+"wire": "N_B1_2"
+}
+],
+"orientations": {
+"B1": {
+"mirror": "",
+"rotation": 0
+},
+"C10": {
+"mirror": "",
+"rotation": 180
+},
+"C11": {
+"mirror": "",
+"rotation": 180
+},
+"C12": {
+"mirror": "",
+"rotation": 180
+},
+"C13": {
+"mirror": "",
+"rotation": 180
+},
+"J5": {
+"mirror": "x",
+"rotation": 0
+},
+"J7": {
+"mirror": "",
+"rotation": 180
+},
+"L1": {
+"mirror": "",
+"rotation": 90
+}
+},
+"pins": {
+"B1": "2",
+"J5": "3",
+"J7": "1",
+"L1": "1"
+},
+"rows": [
+{
+"above": null,
+"kind": "chain",
+"name": "input_filter#0",
+"order": [
+"J7",
+"L1",
+"B1"
+]
+},
+{
+"above": "input_filter#0",
+"kind": "chain",
+"name": "hv_output#0",
+"order": [
+"J5"
+]
+}
+],
+"sequence": [
+[
+"J7",
+"L1",
+"B1"
+],
+[
+"J5"
+]
+],
+"spans": [],
+"version": 1
+},
+"tally_power/backbones": {
+"columns": [],
+"hangs": [
+{
+"host": "U6.2",
+"orientation": {
+"mirror": "",
+"rotation": 0
+},
+"rank": 0,
+"reference": "C24",
+"side": "below",
+"wire": "+3V3"
+},
+{
+"host": "F1.2",
+"orientation": {
+"mirror": "",
+"rotation": 0
+},
+"rank": 0,
+"reference": "C26",
+"side": "below",
+"wire": "+5V"
+},
+{
+"host": "U7.3",
+"orientation": {
+"mirror": "",
+"rotation": 0
+},
+"rank": 0,
+"reference": "C25",
+"side": "below",
+"wire": "+BATT"
+},
+{
+"host": "Q1.2",
+"orientation": {
+"mirror": "",
+"rotation": 0
+},
+"rank": 0,
+"reference": "C23",
+"side": "below",
+"wire": "+VIN"
+},
+{
+"host": "Q1.1",
+"orientation": {
+"mirror": "",
+"rotation": 0
+},
+"rank": 0,
+"reference": "R23",
+"side": "above",
+"wire": "MOS_BIAS"
+},
+{
+"host": "D5.2",
+"orientation": {
+"mirror": "",
+"rotation": 0
+},
+"rank": 0,
+"reference": "R25",
+"side": "above",
+"wire": "N_D5_2"
+},
+{
+"host": "D6.2",
+"orientation": {
+"mirror": "",
+"rotation": 0
+},
+"rank": 0,
+"reference": "R26",
+"side": "above",
+"wire": "N_D6_2"
+},
+{
+"host": "U7.6",
+"orientation": {
+"mirror": "",
+"rotation": 0
+},
+"rank": 0,
+"reference": "R28",
+"side": "below",
+"wire": "N_R28_1"
+},
+{
+"host": "D4.2",
+"orientation": {
+"mirror": "",
+"rotation": 0
+},
+"rank": 0,
+"reference": "R24",
+"side": "above",
+"wire": "POWER_LED_K"
+},
+{
+"host": "R24.2",
+"orientation": {
+"mirror": "",
+"rotation": 90
+},
+"rank": 0,
+"reference": "D4",
+"side": "below",
+"wire": "POWER_LED_K"
+}
+],
+"orientations": {
+"C23": {
+"mirror": "",
+"rotation": 0
+},
+"C24": {
+"mirror": "",
+"rotation": 0
+},
+"C25": {
+"mirror": "",
+"rotation": 0
+},
+"C26": {
+"mirror": "",
+"rotation": 0
+},
+"D3": {
+"mirror": "",
+"rotation": 180
+},
+"D4": {
+"mirror": "",
+"rotation": 90
+},
+"D5": {
+"mirror": "",
+"rotation": 0
+},
+"D6": {
+"mirror": "",
+"rotation": 180
+},
+"F1": {
+"mirror": "",
+"rotation": 90
+},
+"Q1": {
+"mirror": "y",
+"rotation": 90
+},
+"R23": {
+"mirror": "",
+"rotation": 0
+},
+"R24": {
+"mirror": "",
+"rotation": 0
+},
+"R25": {
+"mirror": "",
+"rotation": 0
+},
+"R26": {
+"mirror": "",
+"rotation": 0
+},
+"R27": {
+"mirror": "",
+"rotation": 90
+},
+"R28": {
+"mirror": "",
+"rotation": 0
+},
+"SW6": {
+"mirror": "y",
+"rotation": 0
+},
+"U6": {
+"mirror": "",
+"rotation": 0
+},
+"U7": {
+"mirror": "",
+"rotation": 0
+}
+},
+"pins": {
+"D3": "2",
+"F1": "2",
+"Q1": "2",
+"SW6": "1",
+"U6": "3",
+"U7": "3"
+},
+"rows": [
+{
+"above": null,
+"kind": "chain",
+"name": "usb_fuse#0",
+"order": [
+"F1",
+"D3",
+"Q1",
+"SW6"
+]
+},
+{
+"above": "U7.1",
+"kind": "lane",
+"name": "N_D6_1",
+"order": [
+"D6"
+]
+},
+{
+"above": "U7.5",
+"kind": "lane",
+"name": "N_D5_1",
+"order": [
+"D5"
+]
+},
+{
+"above": "usb_fuse#0",
+"kind": "chain",
+"name": "charger#0",
+"order": [
+"U7"
+]
+},
+{
+"above": "charger#0",
+"kind": "chain",
+"name": "regulator#0",
+"order": [
+"U6"
+]
+}
+],
+"sequence": [
+[
+"F1",
+"D3",
+"Q1",
+"SW6"
+],
+[
+"U7"
+],
+[
+"U6"
+]
+],
+"spans": [
+{
+"from_wire": "N_D5_1",
+"orientation": {
+"mirror": "",
+"rotation": 0
+},
+"reference": "D5",
+"to_wire": "N_D5_2"
+},
+{
+"from_wire": "N_D6_1",
+"orientation": {
+"mirror": "",
+"rotation": 180
+},
+"reference": "D6",
+"to_wire": "N_D6_2"
+},
+{
+"from_wire": "+5V",
+"orientation": {
+"mirror": "",
+"rotation": 90
+},
+"reference": "R27",
+"to_wire": "+BATT"
+}
+],
+"version": 1
+},
+"tally_power/plain": {
+"columns": [],
+"hangs": [
+{
+"host": "U6.2",
+"orientation": {
+"mirror": "",
+"rotation": 0
+},
+"rank": 0,
+"reference": "C24",
+"side": "below",
+"wire": "+3V3"
+},
+{
+"host": "F1.2",
+"orientation": {
+"mirror": "",
+"rotation": 0
+},
+"rank": 0,
+"reference": "C26",
+"side": "below",
+"wire": "+5V"
+},
+{
+"host": "U7.3",
+"orientation": {
+"mirror": "",
+"rotation": 0
+},
+"rank": 0,
+"reference": "C25",
+"side": "below",
+"wire": "+BATT"
+},
+{
+"host": "Q1.2",
+"orientation": {
+"mirror": "",
+"rotation": 0
+},
+"rank": 0,
+"reference": "C23",
+"side": "below",
+"wire": "+VIN"
+},
+{
+"host": "Q1.1",
+"orientation": {
+"mirror": "",
+"rotation": 0
+},
+"rank": 0,
+"reference": "R23",
+"side": "above",
+"wire": "MOS_BIAS"
+},
+{
+"host": "D5.2",
+"orientation": {
+"mirror": "",
+"rotation": 0
+},
+"rank": 0,
+"reference": "R25",
+"side": "above",
+"wire": "N_D5_2"
+},
+{
+"host": "D6.2",
+"orientation": {
+"mirror": "",
+"rotation": 0
+},
+"rank": 0,
+"reference": "R26",
+"side": "above",
+"wire": "N_D6_2"
+},
+{
+"host": "U7.6",
+"orientation": {
+"mirror": "",
+"rotation": 0
+},
+"rank": 0,
+"reference": "R28",
+"side": "below",
+"wire": "N_R28_1"
+},
+{
+"host": "D4.2",
+"orientation": {
+"mirror": "",
+"rotation": 0
+},
+"rank": 0,
+"reference": "R24",
+"side": "above",
+"wire": "POWER_LED_K"
+},
+{
+"host": "R24.2",
+"orientation": {
+"mirror": "",
+"rotation": 90
+},
+"rank": 0,
+"reference": "D4",
+"side": "below",
+"wire": "POWER_LED_K"
+}
+],
+"orientations": {
+"C23": {
+"mirror": "",
+"rotation": 0
+},
+"C24": {
+"mirror": "",
+"rotation": 0
+},
+"C25": {
+"mirror": "",
+"rotation": 0
+},
+"C26": {
+"mirror": "",
+"rotation": 0
+},
+"D3": {
+"mirror": "",
+"rotation": 180
+},
+"D4": {
+"mirror": "",
+"rotation": 90
+},
+"D5": {
+"mirror": "",
+"rotation": 0
+},
+"D6": {
+"mirror": "",
+"rotation": 180
+},
+"F1": {
+"mirror": "",
+"rotation": 90
+},
+"Q1": {
+"mirror": "y",
+"rotation": 90
+},
+"R23": {
+"mirror": "",
+"rotation": 0
+},
+"R24": {
+"mirror": "",
+"rotation": 0
+},
+"R25": {
+"mirror": "",
+"rotation": 0
+},
+"R26": {
+"mirror": "",
+"rotation": 0
+},
+"R27": {
+"mirror": "",
+"rotation": 90
+},
+"R28": {
+"mirror": "",
+"rotation": 0
+},
+"SW6": {
+"mirror": "y",
+"rotation": 0
+},
+"U6": {
+"mirror": "",
+"rotation": 0
+},
+"U7": {
+"mirror": "",
+"rotation": 0
+}
+},
+"pins": {
+"D3": "2",
+"F1": "2",
+"Q1": "2",
+"SW6": "1",
+"U6": "3",
+"U7": "3"
+},
+"rows": [
+{
+"above": null,
+"kind": "chain",
+"name": "usb_fuse#0",
+"order": [
+"F1",
+"D3",
+"Q1",
+"SW6"
+]
+},
+{
+"above": "U7.1",
+"kind": "lane",
+"name": "N_D6_1",
+"order": [
+"D6"
+]
+},
+{
+"above": "U7.5",
+"kind": "lane",
+"name": "N_D5_1",
+"order": [
+"D5"
+]
+},
+{
+"above": "usb_fuse#0",
+"kind": "chain",
+"name": "charger#0",
+"order": [
+"U7"
+]
+},
+{
+"above": "charger#0",
+"kind": "chain",
+"name": "regulator#0",
+"order": [
+"U6"
+]
+}
+],
+"sequence": [
+[
+"F1",
+"D3",
+"Q1",
+"SW6"
+],
+[
+"U7"
+],
+[
+"U6"
+]
+],
+"spans": [
+{
+"from_wire": "N_D5_1",
+"orientation": {
+"mirror": "",
+"rotation": 0
+},
+"reference": "D5",
+"to_wire": "N_D5_2"
+},
+{
+"from_wire": "N_D6_1",
+"orientation": {
+"mirror": "",
+"rotation": 180
+},
+"reference": "D6",
+"to_wire": "N_D6_2"
+},
+{
+"from_wire": "+5V",
+"orientation": {
+"mirror": "",
+"rotation": 90
+},
+"reference": "R27",
+"to_wire": "+BATT"
+}
+],
+"version": 1
+},
+"tally_power/power_rails": {
+"columns": [],
+"hangs": [
+{
+"host": "U6.2",
+"orientation": {
+"mirror": "",
+"rotation": 0
+},
+"rank": 0,
+"reference": "C24",
+"side": "below",
+"wire": "+3V3"
+},
+{
+"host": "F1.2",
+"orientation": {
+"mirror": "",
+"rotation": 0
+},
+"rank": 0,
+"reference": "C26",
+"side": "below",
+"wire": "+5V"
+},
+{
+"host": "U7.3",
+"orientation": {
+"mirror": "",
+"rotation": 0
+},
+"rank": 0,
+"reference": "C25",
+"side": "below",
+"wire": "+BATT"
+},
+{
+"host": "Q1.2",
+"orientation": {
+"mirror": "",
+"rotation": 0
+},
+"rank": 0,
+"reference": "C23",
+"side": "below",
+"wire": "+VIN"
+},
+{
+"host": "Q1.1",
+"orientation": {
+"mirror": "",
+"rotation": 0
+},
+"rank": 0,
+"reference": "R23",
+"side": "above",
+"wire": "MOS_BIAS"
+},
+{
+"host": "D5.2",
+"orientation": {
+"mirror": "",
+"rotation": 0
+},
+"rank": 0,
+"reference": "R25",
+"side": "above",
+"wire": "N_D5_2"
+},
+{
+"host": "D6.2",
+"orientation": {
+"mirror": "",
+"rotation": 0
+},
+"rank": 0,
+"reference": "R26",
+"side": "above",
+"wire": "N_D6_2"
+},
+{
+"host": "U7.6",
+"orientation": {
+"mirror": "",
+"rotation": 0
+},
+"rank": 0,
+"reference": "R28",
+"side": "below",
+"wire": "N_R28_1"
+},
+{
+"host": "D4.2",
+"orientation": {
+"mirror": "",
+"rotation": 0
+},
+"rank": 0,
+"reference": "R24",
+"side": "above",
+"wire": "POWER_LED_K"
+},
+{
+"host": "R24.2",
+"orientation": {
+"mirror": "",
+"rotation": 90
+},
+"rank": 0,
+"reference": "D4",
+"side": "below",
+"wire": "POWER_LED_K"
+}
+],
+"orientations": {
+"C23": {
+"mirror": "",
+"rotation": 0
+},
+"C24": {
+"mirror": "",
+"rotation": 0
+},
+"C25": {
+"mirror": "",
+"rotation": 0
+},
+"C26": {
+"mirror": "",
+"rotation": 0
+},
+"D3": {
+"mirror": "",
+"rotation": 180
+},
+"D4": {
+"mirror": "",
+"rotation": 90
+},
+"D5": {
+"mirror": "",
+"rotation": 0
+},
+"D6": {
+"mirror": "",
+"rotation": 180
+},
+"F1": {
+"mirror": "",
+"rotation": 90
+},
+"Q1": {
+"mirror": "y",
+"rotation": 90
+},
+"R23": {
+"mirror": "",
+"rotation": 0
+},
+"R24": {
+"mirror": "",
+"rotation": 0
+},
+"R25": {
+"mirror": "",
+"rotation": 0
+},
+"R26": {
+"mirror": "",
+"rotation": 0
+},
+"R27": {
+"mirror": "",
+"rotation": 90
+},
+"R28": {
+"mirror": "",
+"rotation": 0
+},
+"SW6": {
+"mirror": "y",
+"rotation": 0
+},
+"U6": {
+"mirror": "",
+"rotation": 0
+},
+"U7": {
+"mirror": "",
+"rotation": 0
+}
+},
+"pins": {
+"D3": "2",
+"F1": "2",
+"Q1": "2",
+"SW6": "1",
+"U6": "3",
+"U7": "3"
+},
+"rows": [
+{
+"above": null,
+"kind": "chain",
+"name": "usb_fuse#0",
+"order": [
+"F1",
+"D3",
+"Q1",
+"SW6"
+]
+},
+{
+"above": "U7.1",
+"kind": "lane",
+"name": "N_D6_1",
+"order": [
+"D6"
+]
+},
+{
+"above": "U7.5",
+"kind": "lane",
+"name": "N_D5_1",
+"order": [
+"D5"
+]
+},
+{
+"above": "usb_fuse#0",
+"kind": "chain",
+"name": "charger#0",
+"order": [
+"U7"
+]
+},
+{
+"above": "charger#0",
+"kind": "chain",
+"name": "regulator#0",
+"order": [
+"U6"
+]
+}
+],
+"sequence": [
+[
+"F1",
+"D3",
+"Q1",
+"SW6"
+],
+[
+"U7"
+],
+[
+"U6"
+]
+],
+"spans": [
+{
+"from_wire": "N_D5_1",
+"orientation": {
+"mirror": "",
+"rotation": 0
+},
+"reference": "D5",
+"to_wire": "N_D5_2"
+},
+{
+"from_wire": "N_D6_1",
+"orientation": {
+"mirror": "",
+"rotation": 180
+},
+"reference": "D6",
+"to_wire": "N_D6_2"
+},
+{
+"from_wire": "+5V",
+"orientation": {
+"mirror": "",
+"rotation": 90
+},
+"reference": "R27",
+"to_wire": "+BATT"
+}
+],
+"version": 1
+},
+"tally_power/power_rails_backbones": {
+"backbones": {
+"+3V3": {
+"pins": [
+[
+"C24",
+"1"
+],
+[
+"R24",
+"1"
+],
+[
+"TP15",
+"1"
+],
+[
+"U6",
+"2"
+]
+],
+"symbol_pin": [
+"U6",
+"2"
+]
+}
+},
+"columns": [],
+"hangs": [
+{
+"host": "U6.2",
+"orientation": {
+"mirror": "",
+"rotation": 0
+},
+"rank": 0,
+"reference": "TP15",
+"side": "above",
+"wire": "+3V3"
+},
+{
+"host": "U6.2",
+"orientation": {
+"mirror": "",
+"rotation": 0
+},
+"rank": 0,
+"reference": "C24",
+"side": "below",
+"wire": "+3V3"
+},
+{
+"host": "F1.2",
+"orientation": {
+"mirror": "",
+"rotation": 0
+},
+"rank": 0,
+"reference": "C26",
+"side": "below",
+"wire": "+5V"
+},
+{
+"host": "U7.3",
+"orientation": {
+"mirror": "",
+"rotation": 0
+},
+"rank": 0,
+"reference": "C25",
+"side": "below",
+"wire": "+BATT"
+},
+{
+"host": "Q1.2",
+"orientation": {
+"mirror": "",
+"rotation": 0
+},
+"rank": 0,
+"reference": "C23",
+"side": "below",
+"wire": "+VIN"
+},
+{
+"host": "Q1.1",
+"orientation": {
+"mirror": "",
+"rotation": 0
+},
+"rank": 0,
+"reference": "R23",
+"side": "above",
+"wire": "MOS_BIAS"
+},
+{
+"host": "D5.2",
+"orientation": {
+"mirror": "",
+"rotation": 0
+},
+"rank": 0,
+"reference": "R25",
+"side": "above",
+"wire": "N_D5_2"
+},
+{
+"host": "D6.2",
+"orientation": {
+"mirror": "",
+"rotation": 0
+},
+"rank": 0,
+"reference": "R26",
+"side": "above",
+"wire": "N_D6_2"
+},
+{
+"host": "U7.6",
+"orientation": {
+"mirror": "",
+"rotation": 0
+},
+"rank": 0,
+"reference": "R28",
+"side": "below",
+"wire": "N_R28_1"
+},
+{
+"host": "D4.2",
+"orientation": {
+"mirror": "",
+"rotation": 0
+},
+"rank": 0,
+"reference": "R24",
+"side": "above",
+"wire": "POWER_LED_K"
+},
+{
+"host": "R24.2",
+"orientation": {
+"mirror": "",
+"rotation": 90
+},
+"rank": 0,
+"reference": "D4",
+"side": "below",
+"wire": "POWER_LED_K"
+}
+],
+"orientations": {
+"C23": {
+"mirror": "",
+"rotation": 0
+},
+"C24": {
+"mirror": "",
+"rotation": 0
+},
+"C25": {
+"mirror": "",
+"rotation": 0
+},
+"C26": {
+"mirror": "",
+"rotation": 0
+},
+"D3": {
+"mirror": "",
+"rotation": 180
+},
+"D4": {
+"mirror": "",
+"rotation": 90
+},
+"D5": {
+"mirror": "",
+"rotation": 0
+},
+"D6": {
+"mirror": "",
+"rotation": 180
+},
+"F1": {
+"mirror": "",
+"rotation": 90
+},
+"Q1": {
+"mirror": "y",
+"rotation": 90
+},
+"R23": {
+"mirror": "",
+"rotation": 0
+},
+"R24": {
+"mirror": "",
+"rotation": 0
+},
+"R25": {
+"mirror": "",
+"rotation": 0
+},
+"R26": {
+"mirror": "",
+"rotation": 0
+},
+"R27": {
+"mirror": "",
+"rotation": 90
+},
+"R28": {
+"mirror": "",
+"rotation": 0
+},
+"SW6": {
+"mirror": "y",
+"rotation": 0
+},
+"TP15": {
+"mirror": "",
+"rotation": 0
+},
+"U6": {
+"mirror": "",
+"rotation": 0
+},
+"U7": {
+"mirror": "",
+"rotation": 0
+}
+},
+"pins": {
+"D3": "2",
+"F1": "2",
+"Q1": "2",
+"SW6": "1",
+"U6": "3",
+"U7": "3"
+},
+"rows": [
+{
+"above": null,
+"kind": "chain",
+"name": "usb_fuse#0",
+"order": [
+"F1",
+"D3",
+"Q1",
+"SW6"
+]
+},
+{
+"above": "U7.1",
+"kind": "lane",
+"name": "N_D6_1",
+"order": [
+"D6"
+]
+},
+{
+"above": "U7.5",
+"kind": "lane",
+"name": "N_D5_1",
+"order": [
+"D5"
+]
+},
+{
+"above": "usb_fuse#0",
+"kind": "chain",
+"name": "charger#0",
+"order": [
+"U7"
+]
+},
+{
+"above": "charger#0",
+"kind": "chain",
+"name": "regulator#0",
+"order": [
+"U6"
+]
+}
+],
+"sequence": [
+[
+"F1",
+"D3",
+"Q1",
+"SW6"
+],
+[
+"U7"
+],
+[
+"U6"
+]
+],
+"spans": [
+{
+"from_wire": "N_D5_1",
+"orientation": {
+"mirror": "",
+"rotation": 0
+},
+"reference": "D5",
+"to_wire": "N_D5_2"
+},
+{
+"from_wire": "N_D6_1",
+"orientation": {
+"mirror": "",
+"rotation": 180
+},
+"reference": "D6",
+"to_wire": "N_D6_2"
+},
+{
+"from_wire": "+5V",
+"orientation": {
+"mirror": "",
+"rotation": 90
+},
+"reference": "R27",
+"to_wire": "+BATT"
+}
+],
+"version": 1
+},
+"tally_timecode/backbones": {
+"columns": [
+{
+"order": [
+"C19"
+],
+"orientations": [
+{
+"mirror": "",
+"rotation": 0
+}
+],
+"pin": ""
+}
+],
+"hangs": [
+{
+"host": "J7.R2",
+"orientation": {
+"mirror": "",
+"rotation": 0
+},
+"rank": 0,
+"reference": "TP11",
+"side": "above",
+"wire": "DET_IN"
+},
+{
+"host": "J8.R2",
+"orientation": {
+"mirror": "",
+"rotation": 0
+},
+"rank": 0,
+"reference": "TP12",
+"side": "above",
+"wire": "DET_OUT"
+},
+{
+"host": "J7.T",
+"orientation": {
+"mirror": "",
+"rotation": 0
+},
+"rank": 0,
+"reference": "TP9",
+"side": "above",
+"wire": "LTC_IN"
+},
+{
+"host": "U5:1.1",
+"orientation": {
+"mirror": "",
+"rotation": 0
+},
+"rank": 0,
+"reference": "TP7",
+"side": "above",
+"wire": "LTC_RX"
+},
+{
+"host": "U5:1.1",
+"orientation": {
+"mirror": "",
+"rotation": 0
+},
+"rank": 0,
+"reference": "R21",
+"side": "below",
+"wire": "LTC_RX"
+},
+{
+"host": "C22.1",
+"orientation": {
+"mirror": "",
+"rotation": 0
+},
+"rank": 0,
+"reference": "TP8",
+"side": "above",
+"wire": "LTC_TX"
+},
+{
+"host": "J7.R1",
+"orientation": {
+"mirror": "",
+"rotation": 0
+},
+"rank": 0,
+"reference": "TP10",
+"side": "above",
+"wire": "MIC_PASSTHROUGH"
+},
+{
+"host": "U5:1.2",
+"orientation": {
+"mirror": "",
+"rotation": 0
+},
+"rank": 0,
+"reference": "R20",
+"side": "above",
+"wire": "OPAMP_A_N"
+},
+{
+"host": "U5:1.2",
+"orientation": {
+"mirror": "",
+"rotation": 0
+},
+"rank": 0,
+"reference": "R22",
+"side": "below",
+"wire": "OPAMP_A_N"
+},
+{
+"host": "U5:2.5",
+"orientation": {
+"mirror": "",
+"rotation": 0
+},
+"rank": 0,
+"reference": "R18",
+"side": "above",
+"wire": "OPAMP_B_P"
+},
+{
+"host": "U5:2.5",
+"orientation": {
+"mirror": "",
+"rotation": 0
+},
+"rank": 0,
+"reference": "R19",
+"side": "below",
+"wire": "OPAMP_B_P"
+},
+{
+"host": "U5:1.3",
+"orientation": {
+"mirror": "",
+"rotation": 0
+},
+"rank": 0,
+"reference": "TP6",
+"side": "above",
+"wire": "VREF"
+},
+{
+"host": "U5:1.3",
+"orientation": {
+"mirror": "",
+"rotation": 0
+},
+"rank": 0,
+"reference": "C20",
+"side": "below",
+"wire": "VREF"
+}
+],
+"orientations": {
+"C19": {
+"mirror": "",
+"rotation": 0
+},
+"C20": {
+"mirror": "",
+"rotation": 0
+},
+"C21": {
+"mirror": "",
+"rotation": 90
+},
+"C22": {
+"mirror": "",
+"rotation": 90
+},
+"J7": {
+"mirror": "x",
+"rotation": 0
+},
+"J8": {
+"mirror": "",
+"rotation": 180
+},
+"R18": {
+"mirror": "",
+"rotation": 0
+},
+"R19": {
+"mirror": "",
+"rotation": 0
+},
+"R20": {
+"mirror": "",
+"rotation": 0
+},
+"R21": {
+"mirror": "",
+"rotation": 0
+},
+"R22": {
+"mirror": "",
+"rotation": 0
+},
+"TP10": {
+"mirror": "",
+"rotation": 0
+},
+"TP11": {
+"mirror": "",
+"rotation": 0
+},
+"TP12": {
+"mirror": "",
+"rotation": 0
+},
+"TP6": {
+"mirror": "",
+"rotation": 0
+},
+"TP7": {
+"mirror": "",
+"rotation": 0
+},
+"TP8": {
+"mirror": "",
+"rotation": 0
+},
+"TP9": {
+"mirror": "",
+"rotation": 0
+},
+"U5:1": {
+"mirror": "",
+"rotation": 0
+},
+"U5:2": {
+"mirror": "",
+"rotation": 0
+},
+"U5:3": {
+"mirror": "",
+"rotation": 0
+}
+},
+"pins": {
+"C21": "1",
+"C22": "2",
+"J7": "T",
+"J8": "T",
+"U5:1": "2",
+"U5:2": "6",
+"U5:3": ""
+},
+"rows": [
+{
+"above": null,
+"kind": "chain",
+"name": "U5:2#0",
+"order": [
+"U5:2"
+]
+},
+{
+"above": "U5:2#0",
+"kind": "side",
+"name": "VREF",
+"order": []
+},
+{
+"above": "VREF",
+"kind": "chain",
+"name": "trrs_in#0",
+"order": [
+"J7",
+"C21",
+"U5:1",
+"U5:3"
+]
+},
+{
+"above": "trrs_in#0",
+"kind": "chain",
+"name": "trrs_out#0",
+"order": [
+"C22",
+"J8"
+]
+}
+],
+"sequence": [
+[
+"J7",
+"C21",
+"U5:1",
+"U5:3",
+"U5:2"
+],
+[
+"C22",
+"J8"
+]
+],
+"spans": [],
+"version": 1
+},
+"tally_timecode/plain": {
+"columns": [
+{
+"order": [
+"C19"
+],
+"orientations": [
+{
+"mirror": "",
+"rotation": 0
+}
+],
+"pin": ""
+}
+],
+"hangs": [
+{
+"host": "J7.R2",
+"orientation": {
+"mirror": "",
+"rotation": 0
+},
+"rank": 0,
+"reference": "TP11",
+"side": "above",
+"wire": "DET_IN"
+},
+{
+"host": "J8.R2",
+"orientation": {
+"mirror": "",
+"rotation": 0
+},
+"rank": 0,
+"reference": "TP12",
+"side": "above",
+"wire": "DET_OUT"
+},
+{
+"host": "J7.T",
+"orientation": {
+"mirror": "",
+"rotation": 0
+},
+"rank": 0,
+"reference": "TP9",
+"side": "above",
+"wire": "LTC_IN"
+},
+{
+"host": "U5:1.1",
+"orientation": {
+"mirror": "",
+"rotation": 0
+},
+"rank": 0,
+"reference": "TP7",
+"side": "above",
+"wire": "LTC_RX"
+},
+{
+"host": "U5:1.1",
+"orientation": {
+"mirror": "",
+"rotation": 0
+},
+"rank": 0,
+"reference": "R21",
+"side": "below",
+"wire": "LTC_RX"
+},
+{
+"host": "C22.1",
+"orientation": {
+"mirror": "",
+"rotation": 0
+},
+"rank": 0,
+"reference": "TP8",
+"side": "above",
+"wire": "LTC_TX"
+},
+{
+"host": "J7.R1",
+"orientation": {
+"mirror": "",
+"rotation": 0
+},
+"rank": 0,
+"reference": "TP10",
+"side": "above",
+"wire": "MIC_PASSTHROUGH"
+},
+{
+"host": "U5:1.2",
+"orientation": {
+"mirror": "",
+"rotation": 0
+},
+"rank": 0,
+"reference": "R20",
+"side": "above",
+"wire": "OPAMP_A_N"
+},
+{
+"host": "U5:1.2",
+"orientation": {
+"mirror": "",
+"rotation": 0
+},
+"rank": 0,
+"reference": "R22",
+"side": "below",
+"wire": "OPAMP_A_N"
+},
+{
+"host": "U5:2.5",
+"orientation": {
+"mirror": "",
+"rotation": 0
+},
+"rank": 0,
+"reference": "R18",
+"side": "above",
+"wire": "OPAMP_B_P"
+},
+{
+"host": "U5:2.5",
+"orientation": {
+"mirror": "",
+"rotation": 0
+},
+"rank": 0,
+"reference": "R19",
+"side": "below",
+"wire": "OPAMP_B_P"
+},
+{
+"host": "U5:1.3",
+"orientation": {
+"mirror": "",
+"rotation": 0
+},
+"rank": 0,
+"reference": "TP6",
+"side": "above",
+"wire": "VREF"
+},
+{
+"host": "U5:1.3",
+"orientation": {
+"mirror": "",
+"rotation": 0
+},
+"rank": 0,
+"reference": "C20",
+"side": "below",
+"wire": "VREF"
+}
+],
+"orientations": {
+"C19": {
+"mirror": "",
+"rotation": 0
+},
+"C20": {
+"mirror": "",
+"rotation": 0
+},
+"C21": {
+"mirror": "",
+"rotation": 90
+},
+"C22": {
+"mirror": "",
+"rotation": 90
+},
+"J7": {
+"mirror": "x",
+"rotation": 0
+},
+"J8": {
+"mirror": "",
+"rotation": 180
+},
+"R18": {
+"mirror": "",
+"rotation": 0
+},
+"R19": {
+"mirror": "",
+"rotation": 0
+},
+"R20": {
+"mirror": "",
+"rotation": 0
+},
+"R21": {
+"mirror": "",
+"rotation": 0
+},
+"R22": {
+"mirror": "",
+"rotation": 0
+},
+"TP10": {
+"mirror": "",
+"rotation": 0
+},
+"TP11": {
+"mirror": "",
+"rotation": 0
+},
+"TP12": {
+"mirror": "",
+"rotation": 0
+},
+"TP6": {
+"mirror": "",
+"rotation": 0
+},
+"TP7": {
+"mirror": "",
+"rotation": 0
+},
+"TP8": {
+"mirror": "",
+"rotation": 0
+},
+"TP9": {
+"mirror": "",
+"rotation": 0
+},
+"U5:1": {
+"mirror": "",
+"rotation": 0
+},
+"U5:2": {
+"mirror": "",
+"rotation": 0
+},
+"U5:3": {
+"mirror": "",
+"rotation": 0
+}
+},
+"pins": {
+"C21": "1",
+"C22": "2",
+"J7": "T",
+"J8": "T",
+"U5:1": "2",
+"U5:2": "6",
+"U5:3": ""
+},
+"rows": [
+{
+"above": null,
+"kind": "chain",
+"name": "U5:2#0",
+"order": [
+"U5:2"
+]
+},
+{
+"above": "U5:2#0",
+"kind": "side",
+"name": "VREF",
+"order": []
+},
+{
+"above": "VREF",
+"kind": "chain",
+"name": "trrs_in#0",
+"order": [
+"J7",
+"C21",
+"U5:1",
+"U5:3"
+]
+},
+{
+"above": "trrs_in#0",
+"kind": "chain",
+"name": "trrs_out#0",
+"order": [
+"C22",
+"J8"
+]
+}
+],
+"sequence": [
+[
+"J7",
+"C21",
+"U5:1",
+"U5:3",
+"U5:2"
+],
+[
+"C22",
+"J8"
+]
+],
+"spans": [],
+"version": 1
+},
+"uno_r4_power/backbones": {
+"columns": [
+{
+"order": [
+"J5",
+"TP14"
+],
+"orientations": [
+{
+"mirror": "",
+"rotation": 0
+},
+{
+"mirror": "",
+"rotation": 0
+}
+],
+"pin": ""
+}
+],
+"hangs": [
+{
+"host": "U3.1",
+"orientation": {
+"mirror": "",
+"rotation": 0
+},
+"rank": 0,
+"reference": "C20",
+"side": "below",
+"wire": "ISL_VCC"
+},
+{
+"host": "C19.1",
+"orientation": {
+"mirror": "",
+"rotation": 180
+},
+"rank": 0,
+"reference": "C13",
+"side": "above",
+"wire": "N_C13_1"
+},
+{
+"host": "C13.1",
+"orientation": {
+"mirror": "",
+"rotation": 0
+},
+"rank": 0,
+"reference": "C19",
+"side": "below",
+"wire": "N_C13_1"
+},
+{
+"host": "L3.2",
+"orientation": {
+"mirror": "",
+"rotation": 0
+},
+"rank": 0,
+"reference": "C15",
+"side": "below",
+"wire": "N_C14_1"
+},
+{
+"host": "L3.2",
+"orientation": {
+"mirror": "",
+"rotation": 0
+},
+"rank": 1,
+"reference": "C16",
+"side": "below",
+"wire": "N_C14_1"
+},
+{
+"host": "L3.2",
+"orientation": {
+"mirror": "",
+"rotation": 0
+},
+"rank": 2,
+"reference": "C17",
+"side": "below",
+"wire": "N_C14_1"
+},
+{
+"host": "L3.2",
+"orientation": {
+"mirror": "",
+"rotation": 0
+},
+"rank": 3,
+"reference": "C18",
+"side": "below",
+"wire": "N_C14_1"
+},
+{
+"host": "U3.10",
+"orientation": {
+"mirror": "",
+"rotation": 0
+},
+"rank": 0,
+"reference": "R40",
+"side": "below",
+"wire": "N_C14_2"
+},
+{
+"host": "R41.2",
+"orientation": {
+"mirror": "",
+"rotation": 0
+},
+"rank": 0,
+"reference": "C22",
+"side": "below",
+"wire": "N_C22_1"
+},
+{
+"host": "U3.11",
+"orientation": {
+"mirror": "",
+"rotation": 0
+},
+"rank": 0,
+"reference": "C23",
+"side": "below",
+"wire": "N_C23_1"
+},
+{
+"host": "U3.12",
+"orientation": {
+"mirror": "",
+"rotation": 0
+},
+"rank": 0,
+"reference": "R43",
+"side": "below",
+"wire": "N_R43_1"
+},
+{
+"host": "U3.12",
+"orientation": {
+"mirror": "",
+"rotation": 0
+},
+"rank": 1,
+"reference": "R44",
+"side": "below",
+"wire": "N_R43_1"
+},
+{
+"host": "U3.7",
+"orientation": {
+"mirror": "",
+"rotation": 0
+},
+"rank": 0,
+"reference": "R35",
+"side": "above",
+"wire": "OFF"
+},
+{
+"host": "U3.4",
+"orientation": {
+"mirror": "",
+"rotation": 90
+},
+"rank": 0,
+"reference": "D1",
+"side": "above",
+"wire": "VDD"
+}
+],
+"orientations": {
+"C12": {
+"mirror": "",
+"rotation": 0
+},
+"C13": {
+"mirror": "",
+"rotation": 180
+},
+"C14": {
+"mirror": "",
+"rotation": 90
+},
+"C15": {
+"mirror": "",
+"rotation": 0
+},
+"C16": {
+"mirror": "",
+"rotation": 0
+},
+"C17": {
+"mirror": "",
+"rotation": 0
+},
+"C18": {
+"mirror": "",
+"rotation": 0
+},
+"C19": {
+"mirror": "",
+"rotation": 0
+},
+"C20": {
+"mirror": "",
+"rotation": 0
+},
+"C22": {
+"mirror": "",
+"rotation": 0
+},
+"C23": {
+"mirror": "",
+"rotation": 0
+},
+"D1": {
+"mirror": "",
+"rotation": 90
+},
+"D2": {
+"mirror": "",
+"rotation": 0
+},
+"J5": {
+"mirror": "",
+"rotation": 0
+},
+"L3": {
+"mirror": "",
+"rotation": 90
+},
+"R35": {
+"mirror": "",
+"rotation": 0
+},
+"R36": {
+"mirror": "",
+"rotation": 90
+},
+"R37": {
+"mirror": "",
+"rotation": 0
+},
+"R38": {
+"mirror": "",
+"rotation": 0
+},
+"R40": {
+"mirror": "",
+"rotation": 0
+},
+"R41": {
+"mirror": "",
+"rotation": 90
+},
+"R42": {
+"mirror": "",
+"rotation": 180
+},
+"R43": {
+"mirror": "",
+"rotation": 0
+},
+"R44": {
+"mirror": "",
+"rotation": 0
+},
+"TP14": {
+"mirror": "",
+"rotation": 0
+},
+"U3": {
+"mirror": "",
+"rotation": 0
+},
+"U5": {
+"mirror": "",
+"rotation": 0
+}
+},
+"pins": {
+"C14": "1",
+"D2": "1",
+"L3": "1",
+"R36": "1",
+"U3": "1",
+"U5": "1"
+},
+"rows": [
+{
+"above": "U3.3",
+"kind": "lane",
+"name": "N_C12_1",
+"order": [
+"C12"
+]
+},
+{
+"above": null,
+"kind": "chain",
+"name": "buck_output#0",
+"order": [
+"L3",
+"C14",
+"R36",
+"D2",
+"U5"
+]
+},
+{
+"above": "buck_output#0",
+"kind": "chain",
+"name": "buck_controller#0",
+"order": [
+"U3"
+]
+},
+{
+"above": "U3.11",
+"kind": "lane",
+"name": "N_C23_1",
+"order": [
+"R41"
+]
+}
+],
+"sequence": [
+[
+"U3",
+"L3",
+"C14",
+"R36",
+"D2",
+"U5"
+]
+],
+"spans": [
+{
+"from_wire": "N_C12_1",
+"orientation": {
+"mirror": "",
+"rotation": 0
+},
+"reference": "C12",
+"to_wire": "N_C12_2"
+},
+{
+"from_wire": "N_C14_1",
+"orientation": {
+"mirror": "",
+"rotation": 0
+},
+"reference": "R38",
+"to_wire": "N_C14_2"
+},
+{
+"from_wire": "N_C23_1",
+"orientation": {
+"mirror": "",
+"rotation": 90
+},
+"reference": "R41",
+"to_wire": "N_C22_1"
+},
+{
+"from_wire": "ISL_VCC",
+"orientation": {
+"mirror": "",
+"rotation": 180
+},
+"reference": "R42",
+"to_wire": "N_C23_1"
+}
+],
+"version": 1
+},
+"uno_r4_power/plain": {
+"columns": [
+{
+"order": [
+"J5",
+"TP14"
+],
+"orientations": [
+{
+"mirror": "",
+"rotation": 0
+},
+{
+"mirror": "",
+"rotation": 0
+}
+],
+"pin": ""
+}
+],
+"hangs": [
+{
+"host": "U3.1",
+"orientation": {
+"mirror": "",
+"rotation": 0
+},
+"rank": 0,
+"reference": "C20",
+"side": "below",
+"wire": "ISL_VCC"
+},
+{
+"host": "C19.1",
+"orientation": {
+"mirror": "",
+"rotation": 180
+},
+"rank": 0,
+"reference": "C13",
+"side": "above",
+"wire": "N_C13_1"
+},
+{
+"host": "C13.1",
+"orientation": {
+"mirror": "",
+"rotation": 0
+},
+"rank": 0,
+"reference": "C19",
+"side": "below",
+"wire": "N_C13_1"
+},
+{
+"host": "L3.2",
+"orientation": {
+"mirror": "",
+"rotation": 0
+},
+"rank": 0,
+"reference": "C15",
+"side": "below",
+"wire": "N_C14_1"
+},
+{
+"host": "L3.2",
+"orientation": {
+"mirror": "",
+"rotation": 0
+},
+"rank": 1,
+"reference": "C16",
+"side": "below",
+"wire": "N_C14_1"
+},
+{
+"host": "L3.2",
+"orientation": {
+"mirror": "",
+"rotation": 0
+},
+"rank": 2,
+"reference": "C17",
+"side": "below",
+"wire": "N_C14_1"
+},
+{
+"host": "L3.2",
+"orientation": {
+"mirror": "",
+"rotation": 0
+},
+"rank": 3,
+"reference": "C18",
+"side": "below",
+"wire": "N_C14_1"
+},
+{
+"host": "U3.10",
+"orientation": {
+"mirror": "",
+"rotation": 0
+},
+"rank": 0,
+"reference": "R40",
+"side": "below",
+"wire": "N_C14_2"
+},
+{
+"host": "R41.2",
+"orientation": {
+"mirror": "",
+"rotation": 0
+},
+"rank": 0,
+"reference": "C22",
+"side": "below",
+"wire": "N_C22_1"
+},
+{
+"host": "U3.11",
+"orientation": {
+"mirror": "",
+"rotation": 0
+},
+"rank": 0,
+"reference": "C23",
+"side": "below",
+"wire": "N_C23_1"
+},
+{
+"host": "U3.12",
+"orientation": {
+"mirror": "",
+"rotation": 0
+},
+"rank": 0,
+"reference": "R43",
+"side": "below",
+"wire": "N_R43_1"
+},
+{
+"host": "U3.12",
+"orientation": {
+"mirror": "",
+"rotation": 0
+},
+"rank": 1,
+"reference": "R44",
+"side": "below",
+"wire": "N_R43_1"
+},
+{
+"host": "U3.7",
+"orientation": {
+"mirror": "",
+"rotation": 0
+},
+"rank": 0,
+"reference": "R35",
+"side": "above",
+"wire": "OFF"
+},
+{
+"host": "U3.4",
+"orientation": {
+"mirror": "",
+"rotation": 90
+},
+"rank": 0,
+"reference": "D1",
+"side": "above",
+"wire": "VDD"
+}
+],
+"orientations": {
+"C12": {
+"mirror": "",
+"rotation": 0
+},
+"C13": {
+"mirror": "",
+"rotation": 180
+},
+"C14": {
+"mirror": "",
+"rotation": 90
+},
+"C15": {
+"mirror": "",
+"rotation": 0
+},
+"C16": {
+"mirror": "",
+"rotation": 0
+},
+"C17": {
+"mirror": "",
+"rotation": 0
+},
+"C18": {
+"mirror": "",
+"rotation": 0
+},
+"C19": {
+"mirror": "",
+"rotation": 0
+},
+"C20": {
+"mirror": "",
+"rotation": 0
+},
+"C22": {
+"mirror": "",
+"rotation": 0
+},
+"C23": {
+"mirror": "",
+"rotation": 0
+},
+"D1": {
+"mirror": "",
+"rotation": 90
+},
+"D2": {
+"mirror": "",
+"rotation": 0
+},
+"J5": {
+"mirror": "",
+"rotation": 0
+},
+"L3": {
+"mirror": "",
+"rotation": 90
+},
+"R35": {
+"mirror": "",
+"rotation": 0
+},
+"R36": {
+"mirror": "",
+"rotation": 90
+},
+"R37": {
+"mirror": "",
+"rotation": 0
+},
+"R38": {
+"mirror": "",
+"rotation": 0
+},
+"R40": {
+"mirror": "",
+"rotation": 0
+},
+"R41": {
+"mirror": "",
+"rotation": 90
+},
+"R42": {
+"mirror": "",
+"rotation": 180
+},
+"R43": {
+"mirror": "",
+"rotation": 0
+},
+"R44": {
+"mirror": "",
+"rotation": 0
+},
+"TP14": {
+"mirror": "",
+"rotation": 0
+},
+"U3": {
+"mirror": "",
+"rotation": 0
+},
+"U5": {
+"mirror": "",
+"rotation": 0
+}
+},
+"pins": {
+"C14": "1",
+"D2": "1",
+"L3": "1",
+"R36": "1",
+"U3": "1",
+"U5": "1"
+},
+"rows": [
+{
+"above": "U3.3",
+"kind": "lane",
+"name": "N_C12_1",
+"order": [
+"C12"
+]
+},
+{
+"above": null,
+"kind": "chain",
+"name": "buck_output#0",
+"order": [
+"L3",
+"C14",
+"R36",
+"D2",
+"U5"
+]
+},
+{
+"above": "buck_output#0",
+"kind": "chain",
+"name": "buck_controller#0",
+"order": [
+"U3"
+]
+},
+{
+"above": "U3.11",
+"kind": "lane",
+"name": "N_C23_1",
+"order": [
+"R41"
+]
+}
+],
+"sequence": [
+[
+"U3",
+"L3",
+"C14",
+"R36",
+"D2",
+"U5"
+]
+],
+"spans": [
+{
+"from_wire": "N_C12_1",
+"orientation": {
+"mirror": "",
+"rotation": 0
+},
+"reference": "C12",
+"to_wire": "N_C12_2"
+},
+{
+"from_wire": "N_C14_1",
+"orientation": {
+"mirror": "",
+"rotation": 0
+},
+"reference": "R38",
+"to_wire": "N_C14_2"
+},
+{
+"from_wire": "N_C23_1",
+"orientation": {
+"mirror": "",
+"rotation": 90
+},
+"reference": "R41",
+"to_wire": "N_C22_1"
+},
+{
+"from_wire": "ISL_VCC",
+"orientation": {
+"mirror": "",
+"rotation": 180
+},
+"reference": "R42",
+"to_wire": "N_C23_1"
+}
+],
+"version": 1
+},
+"uno_r4_power/power_rails": {
+"columns": [
+{
+"order": [
+"J5",
+"TP14"
+],
+"orientations": [
+{
+"mirror": "",
+"rotation": 0
+},
+{
+"mirror": "",
+"rotation": 0
+}
+],
+"pin": ""
+}
+],
+"hangs": [
+{
+"host": "U3.1",
+"orientation": {
+"mirror": "",
+"rotation": 0
+},
+"rank": 0,
+"reference": "C20",
+"side": "below",
+"wire": "ISL_VCC"
+},
+{
+"host": "C19.1",
+"orientation": {
+"mirror": "",
+"rotation": 180
+},
+"rank": 0,
+"reference": "C13",
+"side": "above",
+"wire": "N_C13_1"
+},
+{
+"host": "C13.1",
+"orientation": {
+"mirror": "",
+"rotation": 0
+},
+"rank": 0,
+"reference": "C19",
+"side": "below",
+"wire": "N_C13_1"
+},
+{
+"host": "L3.2",
+"orientation": {
+"mirror": "",
+"rotation": 0
+},
+"rank": 0,
+"reference": "C15",
+"side": "below",
+"wire": "N_C14_1"
+},
+{
+"host": "L3.2",
+"orientation": {
+"mirror": "",
+"rotation": 0
+},
+"rank": 1,
+"reference": "C16",
+"side": "below",
+"wire": "N_C14_1"
+},
+{
+"host": "L3.2",
+"orientation": {
+"mirror": "",
+"rotation": 0
+},
+"rank": 2,
+"reference": "C17",
+"side": "below",
+"wire": "N_C14_1"
+},
+{
+"host": "L3.2",
+"orientation": {
+"mirror": "",
+"rotation": 0
+},
+"rank": 3,
+"reference": "C18",
+"side": "below",
+"wire": "N_C14_1"
+},
+{
+"host": "U3.10",
+"orientation": {
+"mirror": "",
+"rotation": 0
+},
+"rank": 0,
+"reference": "R40",
+"side": "below",
+"wire": "N_C14_2"
+},
+{
+"host": "R41.2",
+"orientation": {
+"mirror": "",
+"rotation": 0
+},
+"rank": 0,
+"reference": "C22",
+"side": "below",
+"wire": "N_C22_1"
+},
+{
+"host": "U3.11",
+"orientation": {
+"mirror": "",
+"rotation": 0
+},
+"rank": 0,
+"reference": "C23",
+"side": "below",
+"wire": "N_C23_1"
+},
+{
+"host": "U3.12",
+"orientation": {
+"mirror": "",
+"rotation": 0
+},
+"rank": 0,
+"reference": "R43",
+"side": "below",
+"wire": "N_R43_1"
+},
+{
+"host": "U3.12",
+"orientation": {
+"mirror": "",
+"rotation": 0
+},
+"rank": 1,
+"reference": "R44",
+"side": "below",
+"wire": "N_R43_1"
+},
+{
+"host": "U3.7",
+"orientation": {
+"mirror": "",
+"rotation": 0
+},
+"rank": 0,
+"reference": "R35",
+"side": "above",
+"wire": "OFF"
+},
+{
+"host": "U3.4",
+"orientation": {
+"mirror": "",
+"rotation": 90
+},
+"rank": 0,
+"reference": "D1",
+"side": "above",
+"wire": "VDD"
+}
+],
+"orientations": {
+"C12": {
+"mirror": "",
+"rotation": 0
+},
+"C13": {
+"mirror": "",
+"rotation": 180
+},
+"C14": {
+"mirror": "",
+"rotation": 90
+},
+"C15": {
+"mirror": "",
+"rotation": 0
+},
+"C16": {
+"mirror": "",
+"rotation": 0
+},
+"C17": {
+"mirror": "",
+"rotation": 0
+},
+"C18": {
+"mirror": "",
+"rotation": 0
+},
+"C19": {
+"mirror": "",
+"rotation": 0
+},
+"C20": {
+"mirror": "",
+"rotation": 0
+},
+"C22": {
+"mirror": "",
+"rotation": 0
+},
+"C23": {
+"mirror": "",
+"rotation": 0
+},
+"D1": {
+"mirror": "",
+"rotation": 90
+},
+"D2": {
+"mirror": "",
+"rotation": 0
+},
+"J5": {
+"mirror": "",
+"rotation": 0
+},
+"L3": {
+"mirror": "",
+"rotation": 90
+},
+"R35": {
+"mirror": "",
+"rotation": 0
+},
+"R36": {
+"mirror": "",
+"rotation": 90
+},
+"R37": {
+"mirror": "",
+"rotation": 0
+},
+"R38": {
+"mirror": "",
+"rotation": 0
+},
+"R40": {
+"mirror": "",
+"rotation": 0
+},
+"R41": {
+"mirror": "",
+"rotation": 90
+},
+"R42": {
+"mirror": "",
+"rotation": 180
+},
+"R43": {
+"mirror": "",
+"rotation": 0
+},
+"R44": {
+"mirror": "",
+"rotation": 0
+},
+"TP14": {
+"mirror": "",
+"rotation": 0
+},
+"U3": {
+"mirror": "",
+"rotation": 0
+},
+"U5": {
+"mirror": "",
+"rotation": 0
+}
+},
+"pins": {
+"C14": "1",
+"D2": "1",
+"L3": "1",
+"R36": "1",
+"U3": "1",
+"U5": "1"
+},
+"rows": [
+{
+"above": "U3.3",
+"kind": "lane",
+"name": "N_C12_1",
+"order": [
+"C12"
+]
+},
+{
+"above": null,
+"kind": "chain",
+"name": "buck_output#0",
+"order": [
+"L3",
+"C14",
+"R36",
+"D2",
+"U5"
+]
+},
+{
+"above": "buck_output#0",
+"kind": "chain",
+"name": "buck_controller#0",
+"order": [
+"U3"
+]
+},
+{
+"above": "U3.11",
+"kind": "lane",
+"name": "N_C23_1",
+"order": [
+"R41"
+]
+}
+],
+"sequence": [
+[
+"U3",
+"L3",
+"C14",
+"R36",
+"D2",
+"U5"
+]
+],
+"spans": [
+{
+"from_wire": "N_C12_1",
+"orientation": {
+"mirror": "",
+"rotation": 0
+},
+"reference": "C12",
+"to_wire": "N_C12_2"
+},
+{
+"from_wire": "N_C14_1",
+"orientation": {
+"mirror": "",
+"rotation": 0
+},
+"reference": "R38",
+"to_wire": "N_C14_2"
+},
+{
+"from_wire": "N_C23_1",
+"orientation": {
+"mirror": "",
+"rotation": 90
+},
+"reference": "R41",
+"to_wire": "N_C22_1"
+},
+{
+"from_wire": "ISL_VCC",
+"orientation": {
+"mirror": "",
+"rotation": 180
+},
+"reference": "R42",
+"to_wire": "N_C23_1"
+}
+],
+"version": 1
+},
+"uno_r4_power/power_rails_backbones": {
+"backbones": {
+"+3.3V": {
+"pins": [
+[
+"TP17",
+"1"
+],
+[
+"U5",
+"3"
+]
+],
+"symbol_pin": [
+"U5",
+"3"
+]
+},
+"+5V": {
+"pins": [
+[
+"D2",
+"1"
+],
+[
+"R36",
+"2"
+],
+[
+"TP16",
+"1"
+],
+[
+"U5",
+"1"
+]
+],
+"symbol_pin": [
+"R36",
+"2"
+]
+}
+},
+"columns": [
+{
+"order": [
+"J5",
+"TP14"
+],
+"orientations": [
+{
+"mirror": "",
+"rotation": 0
+},
+{
+"mirror": "",
+"rotation": 0
+}
+],
+"pin": ""
+}
+],
+"hangs": [
+{
+"host": "U5.3",
+"orientation": {
+"mirror": "",
+"rotation": 0
+},
+"rank": 0,
+"reference": "TP17",
+"side": "above",
+"wire": "+3.3V"
+},
+{
+"host": "U5.1",
+"orientation": {
+"mirror": "",
+"rotation": 90
+},
+"rank": 0,
+"reference": "D2",
+"side": "above",
+"wire": "+5V"
+},
+{
+"host": "U5.1",
+"orientation": {
+"mirror": "",
+"rotation": 0
+},
+"rank": 1,
+"reference": "TP16",
+"side": "above",
+"wire": "+5V"
+},
+{
+"host": "U3.1",
+"orientation": {
+"mirror": "",
+"rotation": 0
+},
+"rank": 0,
+"reference": "C20",
+"side": "below",
+"wire": "ISL_VCC"
+},
+{
+"host": "C19.1",
+"orientation": {
+"mirror": "",
+"rotation": 180
+},
+"rank": 0,
+"reference": "C13",
+"side": "above",
+"wire": "N_C13_1"
+},
+{
+"host": "C13.1",
+"orientation": {
+"mirror": "",
+"rotation": 0
+},
+"rank": 0,
+"reference": "C19",
+"side": "below",
+"wire": "N_C13_1"
+},
+{
+"host": "L3.2",
+"orientation": {
+"mirror": "",
+"rotation": 0
+},
+"rank": 0,
+"reference": "C15",
+"side": "below",
+"wire": "N_C14_1"
+},
+{
+"host": "L3.2",
+"orientation": {
+"mirror": "",
+"rotation": 0
+},
+"rank": 1,
+"reference": "C16",
+"side": "below",
+"wire": "N_C14_1"
+},
+{
+"host": "L3.2",
+"orientation": {
+"mirror": "",
+"rotation": 0
+},
+"rank": 2,
+"reference": "C17",
+"side": "below",
+"wire": "N_C14_1"
+},
+{
+"host": "L3.2",
+"orientation": {
+"mirror": "",
+"rotation": 0
+},
+"rank": 3,
+"reference": "C18",
+"side": "below",
+"wire": "N_C14_1"
+},
+{
+"host": "U3.10",
+"orientation": {
+"mirror": "",
+"rotation": 0
+},
+"rank": 0,
+"reference": "R40",
+"side": "below",
+"wire": "N_C14_2"
+},
+{
+"host": "R41.2",
+"orientation": {
+"mirror": "",
+"rotation": 0
+},
+"rank": 0,
+"reference": "C22",
+"side": "below",
+"wire": "N_C22_1"
+},
+{
+"host": "U3.11",
+"orientation": {
+"mirror": "",
+"rotation": 0
+},
+"rank": 0,
+"reference": "C23",
+"side": "below",
+"wire": "N_C23_1"
+},
+{
+"host": "U3.12",
+"orientation": {
+"mirror": "",
+"rotation": 0
+},
+"rank": 0,
+"reference": "R43",
+"side": "below",
+"wire": "N_R43_1"
+},
+{
+"host": "U3.12",
+"orientation": {
+"mirror": "",
+"rotation": 0
+},
+"rank": 1,
+"reference": "R44",
+"side": "below",
+"wire": "N_R43_1"
+},
+{
+"host": "U3.7",
+"orientation": {
+"mirror": "",
+"rotation": 0
+},
+"rank": 0,
+"reference": "R35",
+"side": "above",
+"wire": "OFF"
+},
+{
+"host": "U3.4",
+"orientation": {
+"mirror": "",
+"rotation": 90
+},
+"rank": 0,
+"reference": "D1",
+"side": "above",
+"wire": "VDD"
+}
+],
+"orientations": {
+"C12": {
+"mirror": "",
+"rotation": 0
+},
+"C13": {
+"mirror": "",
+"rotation": 180
+},
+"C14": {
+"mirror": "",
+"rotation": 90
+},
+"C15": {
+"mirror": "",
+"rotation": 0
+},
+"C16": {
+"mirror": "",
+"rotation": 0
+},
+"C17": {
+"mirror": "",
+"rotation": 0
+},
+"C18": {
+"mirror": "",
+"rotation": 0
+},
+"C19": {
+"mirror": "",
+"rotation": 0
+},
+"C20": {
+"mirror": "",
+"rotation": 0
+},
+"C22": {
+"mirror": "",
+"rotation": 0
+},
+"C23": {
+"mirror": "",
+"rotation": 0
+},
+"D1": {
+"mirror": "",
+"rotation": 90
+},
+"D2": {
+"mirror": "",
+"rotation": 90
+},
+"J5": {
+"mirror": "",
+"rotation": 0
+},
+"L3": {
+"mirror": "",
+"rotation": 90
+},
+"R35": {
+"mirror": "",
+"rotation": 0
+},
+"R36": {
+"mirror": "",
+"rotation": 90
+},
+"R37": {
+"mirror": "",
+"rotation": 0
+},
+"R38": {
+"mirror": "",
+"rotation": 0
+},
+"R40": {
+"mirror": "",
+"rotation": 0
+},
+"R41": {
+"mirror": "",
+"rotation": 90
+},
+"R42": {
+"mirror": "",
+"rotation": 180
+},
+"R43": {
+"mirror": "",
+"rotation": 0
+},
+"R44": {
+"mirror": "",
+"rotation": 0
+},
+"TP14": {
+"mirror": "",
+"rotation": 0
+},
+"TP16": {
+"mirror": "",
+"rotation": 0
+},
+"TP17": {
+"mirror": "",
+"rotation": 0
+},
+"U3": {
+"mirror": "",
+"rotation": 0
+},
+"U5": {
+"mirror": "",
+"rotation": 0
+}
+},
+"pins": {
+"C14": "1",
+"L3": "1",
+"R36": "1",
+"U3": "1",
+"U5": "1"
+},
+"rows": [
+{
+"above": "U3.3",
+"kind": "lane",
+"name": "N_C12_1",
+"order": [
+"C12"
+]
+},
+{
+"above": null,
+"kind": "chain",
+"name": "buck_output#0",
+"order": [
+"L3",
+"C14",
+"R36",
+"U5"
+]
+},
+{
+"above": "buck_output#0",
+"kind": "chain",
+"name": "buck_controller#0",
+"order": [
+"U3"
+]
+},
+{
+"above": "U3.11",
+"kind": "lane",
+"name": "N_C23_1",
+"order": [
+"R41"
+]
+}
+],
+"sequence": [
+[
+"U3",
+"L3",
+"C14",
+"R36",
+"U5"
+]
+],
+"spans": [
+{
+"from_wire": "N_C12_1",
+"orientation": {
+"mirror": "",
+"rotation": 0
+},
+"reference": "C12",
+"to_wire": "N_C12_2"
+},
+{
+"from_wire": "N_C14_1",
+"orientation": {
+"mirror": "",
+"rotation": 0
+},
+"reference": "R38",
+"to_wire": "N_C14_2"
+},
+{
+"from_wire": "N_C23_1",
+"orientation": {
+"mirror": "",
+"rotation": 90
+},
+"reference": "R41",
+"to_wire": "N_C22_1"
+},
+{
+"from_wire": "ISL_VCC",
+"orientation": {
+"mirror": "",
+"rotation": 180
+},
+"reference": "R42",
+"to_wire": "N_C23_1"
+}
+],
+"version": 1
+}
+}
