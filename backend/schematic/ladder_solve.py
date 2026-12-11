@@ -72,7 +72,11 @@ _HANG_COLUMN = True
 # kept off bodies, foreign tips and other nets' wires like every other). Before, the hung part's tip set the trunk's height.
 # Off: tally_timecode and the gammas gain, but uno_r4_power, demo_ampac, demo_lm317 and gamma_sipm lose (see 4b's experiment log).
 _HANG_TAP = False
-_KEEP_EVERY = 16            # incumbents between copies of a clean one, to fall back on if the budget ends on a broken one
+# A post-solve repair's own rule (2026-12-11, ``ladder_wires.repair_text_room``): None in every joint solve. A repair sets it for
+# its one pinned call only; ``_solve`` then calls it with a dict of the model's pieces (``model``, ``x``, ``y``, ``rect``, ``gap``,
+# ``grid``, ``scale``, and ``costs``: a list of linear terms added to every objective at the power pull's weight), after the anchors.
+_REPAIR_RULE = None
+_KEEP_EVERY = 16           # incumbents between copies of a clean one, to fall back on if the budget ends on a broken one
 _WIRE_SHARE = 0.4           # of the budget, the first search, without the crossings, which the weighted one continues
 _MONOTONE = False           # the weighted stage starts from the previous placement completed, and may not end above it (no gain: see 4b)
 _FULL_MARGIN = True         # a drop keeps the route margin from a same-net body all along unless it runs over its tip (see 4b)
@@ -2100,6 +2104,8 @@ def _solve(plan, symbols, nets, gap_mm, pitch_mm, diagnose, anchors=None, learne
             model.Add(x[ref] <= gx + around[1])
             model.Add(y[ref] >= gy - around[1])
             model.Add(y[ref] <= gy + around[1])
+    if _REPAIR_RULE is not None:    # a repair's rule for its pinned call (``_REPAIR_RULE``); never in the joint solve
+        _REPAIR_RULE({"model": model, "x": x, "y": y, "rect": rect, "gap": gap, "grid": _GRID, "scale": _SCALE, "costs": pulls})
     build_seconds = time.perf_counter() - started
     parameters = cp_model.CpSolver().parameters
     parameters.num_search_workers = _WORKERS
