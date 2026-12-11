@@ -320,7 +320,7 @@ def _placements(widened: list[Any], nets: list[Any], intent: Any, roles: Any,
         repaired = ""
         if plan.backbones:
             # Room for the text beside parts hung on a backbone, repaired after the solve with every other part pinned
-            # (backend/schematic/ladder_wires.py, ``repair_text_room``): nothing happens where no pair falls short.
+            # (backend/schematic/ladder_wires.py, ``repair_text_room``): nothing happens unless a short pair holds a text with no place.
             from backend.schematic import ladder_wires
             if ladder_wires.text_room_enabled():
                 record = {}
