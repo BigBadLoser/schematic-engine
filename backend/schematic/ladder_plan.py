@@ -41,6 +41,10 @@ How to read a plan
 ``sequence`` (an addition to the section 4b sketch) per placed group, its chain parts left to right in one sequence
              across the row steps: a stepped chain is several rows, and a row's ``order`` alone does not say which row's
              parts lie further right.
+``lines``    groups drawn side by side, left to right, instead of one under the other (docs/specs/flat-main-row.md, rule 3;
+             only with ``KICAD_AI_FLAT_LINE=1``).  The rows of a line's groups are listed together, group after group, and
+             ``above`` links only rows of one group: the order across replaces the order down between groups.  Written to
+             JSON only when there are any.
 
 The recording
 -------------
@@ -132,6 +136,14 @@ class Backbone:
 
 
 @dataclass(frozen=True)
+class Line:
+    """Groups drawn side by side, left to right, their level rows at one height where the price allows."""
+    groups: tuple[tuple[str, ...], ...]   # per group, left to right: the names of its rows, top to bottom
+    level: tuple[str, ...]                # per group: the chain row that carries the line
+    parts: tuple[tuple[str, ...], ...]    # per group: every part it places (chain, hung, span and column parts)
+
+
+@dataclass(frozen=True)
 class Plan:
     rows: tuple[Row, ...]
     hangs: tuple[Hang, ...]
@@ -144,6 +156,8 @@ class Plan:
     sequence: tuple[tuple[str, ...], ...] = ()
     # Supply nets drawn as one wire (see ``supply_backbones``); written to JSON only when there are any.
     backbones: dict[str, Backbone] = field(default_factory=dict)
+    # Groups side by side (see ``Line``); written to JSON only when there are any, so a plan without them reads as before.
+    lines: tuple[Line, ...] = ()
 
     # JSON ----------------------------------------------------------------------------------------------------------
 
@@ -163,6 +177,8 @@ class Plan:
             "sequence": [list(group) for group in self.sequence],
             **({"backbones": {net: {"pins": [list(pin) for pin in b.pins], "symbol_pin": list(b.symbol_pin)}
                               for net, b in sorted(self.backbones.items())}} if self.backbones else {}),
+            **({"lines": [{"groups": [list(g) for g in line.groups], "level": list(line.level),
+                           "parts": [list(p) for p in line.parts]} for line in self.lines]} if self.lines else {}),
         }
 
     @classmethod
@@ -185,6 +201,8 @@ class Plan:
             sequence=tuple(tuple(group) for group in data.get("sequence", ())),
             backbones={net: Backbone(tuple((ref, pin) for ref, pin in b["pins"]), tuple(b["symbol_pin"]))
                        for net, b in data.get("backbones", {}).items()},
+            lines=tuple(Line(tuple(tuple(g) for g in line["groups"]), tuple(line["level"]),
+                             tuple(tuple(p) for p in line["parts"])) for line in data.get("lines", ())),
         )
 
     def dumps(self) -> str:
@@ -215,6 +233,8 @@ class Plan:
         for net, backbone in sorted(self.backbones.items()):
             lines.append(f"backbone {net}: symbol at {'.'.join(backbone.symbol_pin)}, "
                          + " ".join(f"{ref}.{pin}" for ref, pin in backbone.pins))
+        for line in self.lines:
+            lines.append("line: " + " | ".join(f"{','.join(rows)} (level {level})" for rows, level in zip(line.groups, line.level)))
         return "\n".join(lines)
 
 
@@ -316,6 +336,9 @@ class LayoutRecord:
     partial: bool = False
     pair_stacks: list[StackRecord] = field(default_factory=list)                  # stacked pairs, left to right
     beside: dict[str, tuple[str, Orientation, int]] = field(default_factory=dict)      # a power unit -> (the placed unit it stands beside, orientation, +1 right of it or -1 left)
+    # Groups placed side by side (``KICAD_AI_FLAT_LINE=1``): per line, its group indices left to right and, per group, a
+    # chain part on the row that carries the line.
+    lines: list[tuple[tuple[int, ...], tuple[str, ...]]] = field(default_factory=list)
 
 
 def plan_from_record(record: LayoutRecord, symbols: Sequence["PlacedSymbol"], nets: Sequence["Connection"]) -> Plan:
@@ -326,7 +349,9 @@ def plan_from_record(record: LayoutRecord, symbols: Sequence["PlacedSymbol"], ne
         for ref, pin in sorted(net.pins):
             pin_of_ref_net.setdefault((ref, net.net), pin)
 
-    rows: list[tuple[float, int, str, Row]] = []         # y, kind order, name, row
+    rows: list[tuple[float, int, str, Row, int]] = []    # y, kind order, name, row, group index
+    group_parts: dict[int, set[str]] = defaultdict(set)  # group index -> the parts it places
+    loose: dict[int, set[str]] = {}                      # group index -> pair members it placed beside the rest
     hangs: list[Hang] = []
     spans: list[Span] = []
     columns: list[Column] = []
@@ -350,7 +375,7 @@ def plan_from_record(record: LayoutRecord, symbols: Sequence["PlacedSymbol"], ne
             name = f"{block}#{block_rows[block]}"
             block_rows[block] += 1
             order = tuple(item[1] for item in segment)
-            rows.append((segment[0][3] + dy, 0, name, Row(name, "chain", None, order)))
+            rows.append((segment[0][3] + dy, 0, name, Row(name, "chain", None, order), index))
             segment.clear()
 
         for item in group.chain_parts:
@@ -368,11 +393,14 @@ def plan_from_record(record: LayoutRecord, symbols: Sequence["PlacedSymbol"], ne
                 mine = next((item[3] for item in group.chain_parts if item[1] == ref), None)
                 if mine is not None:
                     y = mine + side * 0.001
-            rows.append((y + dy, 1, name, Row(name, "side", None, ())))
+            rows.append((y + dy, 1, name, Row(name, "side", None, ()), index))
         for name, y in sorted(group.trunk_rows.items()):
-            rows.append((y + dy, 2, name, Row(name, "trunk", None, ())))
+            rows.append((y + dy, 2, name, Row(name, "trunk", None, ()), index))
         for net, hub_pin, series, y in sorted(group.lanes, key=lambda item: (item[1], item[3])):
-            rows.append((y + dy, 3, net, Row(net, "lane", hub_pin, series)))
+            rows.append((y + dy, 3, net, Row(net, "lane", hub_pin, series), index))
+        group_parts[index] |= ({item[1] for item in group.chain_parts} | {item[3] for item in group.column_parts}
+                               | {item[0] for item in group.spans} | {item[0] for item in group.hung})
+        loose[index] = {item[0] for item in group.standalone}
 
         # control feeders: a column from the host pin, top to bottom
         feeders: dict[tuple[str, str, str], list] = defaultdict(list)
@@ -423,14 +451,22 @@ def plan_from_record(record: LayoutRecord, symbols: Sequence["PlacedSymbol"], ne
         columns.append(Column("", tuple(ref for ref, _o in record.lone), tuple(o for _r, o in record.lone)))
 
     ordered = sorted(rows, key=lambda item: item[:3])
+    line_groups: dict[int, tuple[int, int]] = {}         # group index -> (line, place in the line)
+    kept_lines: list = []
+    if record.lines:
+        ordered, line_groups, kept_lines = _line_order(ordered, record.lines)
     named: list[Row] = []
     above: str | None = None
-    for _y, _kind, name, row in ordered:
+    above_group: int | None = None
+    for _y, _kind, name, row, index in ordered:
         if row.kind == "lane":
             named.append(row)                # a lane lies by its hub pin, not under the row before it
             continue
+        if (index in line_groups and above_group in line_groups and line_groups[index][0] == line_groups[above_group][0]
+                and index != above_group):
+            above = None                     # the first row of a group beside another: the line orders them across
         named.append(Row(row.name, row.kind, above, row.order))
-        above = row.name
+        above, above_group = row.name, index
     sequence_groups = [list(group) for group in sequence]
     # A power unit stands beside a unit of its part: in that unit's row when the unit is at an end of it (a wire runs between
     # two parts of a row and the unit must not stand on it), else with the supplies at the left.
@@ -446,11 +482,26 @@ def plan_from_record(record: LayoutRecord, symbols: Sequence["PlacedSymbol"], ne
                     if sibling in group:
                         group.insert(group.index(sibling) + (1 if after else 0), ref)
                         break
+                for parts in group_parts.values():
+                    if sibling in parts:
+                        parts.add(ref)
+                        break
                 break
         else:
             pins.pop(ref, None)
             columns.append(Column("", (ref,), (orientation,)))
     sequence = [tuple(group) for group in sequence_groups]
+    lines = []
+    owned = set().union(*group_parts.values()) if group_parts else set()
+    for index, refs in loose.items():
+        group_parts[index] |= refs - owned          # (a pair member another group places on its row is that group's)
+    for groups, level_parts in kept_lines:
+        rows_of = [tuple(item[2] for item in ordered if item[4] == g) for g in groups]
+        level = [next((row.name for row in named if row.kind == "chain" and row.name in names and part in row.order), None)
+                 for names, part in zip(rows_of, level_parts)]
+        if None in level:
+            continue
+        lines.append(Line(tuple(rows_of), tuple(level), tuple(tuple(sorted(group_parts[g])) for g in groups)))
     return Plan(
         rows=tuple(named),
         hangs=tuple(sorted(hangs, key=lambda h: (h.wire, h.side, h.host, h.rank, h.reference))),
@@ -459,7 +510,27 @@ def plan_from_record(record: LayoutRecord, symbols: Sequence["PlacedSymbol"], ne
         orientations=dict(sorted(orientations.items())),
         pins=dict(sorted(pins.items())),
         sequence=tuple(sequence),
+        lines=tuple(lines),
     )
+
+
+def _line_order(ordered, record_lines):
+    """The rows top to bottom with each line's rows together, group after group, left to right (each group's own rows top
+    to bottom), where the first of them stood; and which group is in which line.  A line whose rows have another group's
+    row among them (by height) is left out: its groups keep today's order down."""
+    line_groups: dict[int, tuple[int, int]] = {}
+    kept = []
+    for groups, level_parts in record_lines:
+        mine = [i for i, item in enumerate(ordered) if item[4] in groups]
+        if not mine or any(ordered[i][4] not in groups for i in range(min(mine), max(mine) + 1)) \
+                or any(not any(item[4] == g for item in ordered) for g in groups):
+            continue
+        block = [item for g in groups for item in ordered if item[4] == g]
+        ordered = ordered[:min(mine)] + block + ordered[max(mine) + 1:]
+        for place, g in enumerate(groups):
+            line_groups[g] = (len(kept), place)
+        kept.append((groups, level_parts))
+    return ordered, line_groups, kept
 
 
 # ---------------------------------------------------------------------------------------------------------------------

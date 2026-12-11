@@ -233,14 +233,31 @@ def check(plan: Plan, symbols: Sequence[PlacedSymbol], nets: Sequence[Connection
                     f"pin tips {distance:.2f} mm apart (under {TIP_SPACING_MM:g}): {a_ref}.{a_pin} and {b_ref}.{b_pin}")
 
     row_y = _row_heights(plan, world)
+    # (the groups of a line stand side by side: a row is in order against the rows of its own group, the row before the
+    # line and, after the line, the lowest row of its groups)
+    group_key = {name: (li, gi) for li, line in enumerate(getattr(plan, "lines", ())) for gi, names in enumerate(line.groups)
+                 for name in names}
     last_name = last_y = None
+    entry: dict[int, tuple] = {}                 # line -> the row before it
+    group_last: dict[tuple[int, int], tuple] = {}
     for row in plan.rows:
         y = row_y.get(row.name)
         if y is None:
             continue
-        if last_y is not None and y < last_y - 1e-3:
-            verdict.legal.append(f"rows out of order: {row.name} (y {y:g}) lies above {last_name} (y {last_y:g})")
-        last_name, last_y = row.name, y
+        key = group_key.get(row.name)
+        if key is not None:
+            entry.setdefault(key[0], (last_name, last_y))
+            name, before = group_last.get(key, entry[key[0]])
+        else:
+            name, before = last_name, last_y
+        if before is not None and y < before - 1e-3:
+            verdict.legal.append(f"rows out of order: {row.name} (y {y:g}) lies above {name} (y {before:g})")
+        if key is not None:
+            group_last[key] = (row.name, y)
+            lowest = max((item for k, item in group_last.items() if k[0] == key[0]), key=lambda item: item[1])
+            last_name, last_y = lowest
+        else:
+            last_name, last_y = row.name, y
 
     # conformance: orientations, rows, chain order, hangs
     for ref in refs:

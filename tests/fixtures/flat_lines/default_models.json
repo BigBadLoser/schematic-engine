@@ -1,0 +1,170 @@
+{
+ "amp/power_rails": {
+  "constraints": 2308,
+  "digest": "8a124d372ce3ab398d4a2493c34641e1cd7618301c6df704fb53a8d2c4caad6e",
+  "objective_terms": 107,
+  "variables": 1736
+ },
+ "amp/power_rails_backbones": {
+  "constraints": 2308,
+  "digest": "8a124d372ce3ab398d4a2493c34641e1cd7618301c6df704fb53a8d2c4caad6e",
+  "objective_terms": 107,
+  "variables": 1736
+ },
+ "bitaxe_power/power_rails": {
+  "constraints": 3380,
+  "digest": "a75bc6adcd921ab507f3ecbffdcbaacedcc61a82064c2d9b317bee0c586ae9b7",
+  "objective_terms": 204,
+  "variables": 2558
+ },
+ "bitaxe_power/power_rails_backbones": {
+  "constraints": 3380,
+  "digest": "a75bc6adcd921ab507f3ecbffdcbaacedcc61a82064c2d9b317bee0c586ae9b7",
+  "objective_terms": 204,
+  "variables": 2558
+ },
+ "bms_supply/power_rails": {
+  "constraints": 951,
+  "digest": "3cf02a651885f3d84f811da95ac8a23bc89b5aa6016a30e9eb33a4cfaabc7f4a",
+  "objective_terms": 68,
+  "variables": 731
+ },
+ "bms_supply/power_rails_backbones": {
+  "constraints": 965,
+  "digest": "88d1f9c79cd450cfe384b89e43323dd34824383bcc033c6013fa821f322de948",
+  "objective_terms": 80,
+  "variables": 739
+ },
+ "buck/power_rails": {
+  "constraints": 326,
+  "digest": "f2db9cc1df77c94fec11df955becea32ebb5aa7d591775cb01aa497f72a036df",
+  "objective_terms": 48,
+  "variables": 250
+ },
+ "buck/power_rails_backbones": {
+  "constraints": 326,
+  "digest": "f2db9cc1df77c94fec11df955becea32ebb5aa7d591775cb01aa497f72a036df",
+  "objective_terms": 48,
+  "variables": 250
+ },
+ "gamma_preamp/power_rails": {
+  "constraints": 625,
+  "digest": "e38ab7037777d8fd34288e780a22ba2c6c91ad40708209881c82cc9a3e5c9a0e",
+  "objective_terms": 61,
+  "variables": 472
+ },
+ "gamma_preamp/power_rails_backbones": {
+  "constraints": 625,
+  "digest": "e38ab7037777d8fd34288e780a22ba2c6c91ad40708209881c82cc9a3e5c9a0e",
+  "objective_terms": 61,
+  "variables": 472
+ },
+ "gamma_sipm/power_rails": {
+  "constraints": 1069,
+  "digest": "4b1bc68efa9118b5d0e0e54a5919781c9827fb60b5eb911fb2b077425c225604",
+  "objective_terms": 88,
+  "variables": 815
+ },
+ "gamma_sipm/power_rails_backbones": {
+  "constraints": 1069,
+  "digest": "4b1bc68efa9118b5d0e0e54a5919781c9827fb60b5eb911fb2b077425c225604",
+  "objective_terms": 88,
+  "variables": 815
+ },
+ "lm317/power_rails": {
+  "constraints": 961,
+  "digest": "2243ac04e53f68aacb667fd44ce33cec01b2bccb267741dd05cd164e7c244e6d",
+  "objective_terms": 94,
+  "variables": 721
+ },
+ "lm317/power_rails_backbones": {
+  "constraints": 961,
+  "digest": "2243ac04e53f68aacb667fd44ce33cec01b2bccb267741dd05cd164e7c244e6d",
+  "objective_terms": 94,
+  "variables": 721
+ },
+ "opamp/power_rails": {
+  "constraints": 960,
+  "digest": "03fc6f8d5888f45b1177ea6b6ab5907dc139c2a177b9ab81505d7f4a332d6a78",
+  "objective_terms": 75,
+  "variables": 722
+ },
+ "opamp/power_rails_backbones": {
+  "constraints": 960,
+  "digest": "03fc6f8d5888f45b1177ea6b6ab5907dc139c2a177b9ab81505d7f4a332d6a78",
+  "objective_terms": 75,
+  "variables": 722
+ },
+ "piaa_power/power_rails": {
+  "constraints": 844,
+  "digest": "a5fc4e01786fccf0aca184e00db80cd84524847b92cc2d4dc67f2f5fe59b888a",
+  "objective_terms": 44,
+  "variables": 652
+ },
+ "piaa_power/power_rails_backbones": {
+  "constraints": 924,
+  "digest": "02a1c839168261839ba3ede470922396d1d08547f656f9f58d4c19cae3838eaa",
+  "objective_terms": 80,
+  "variables": 706
+ },
+ "pico_hbridge/power_rails": {
+  "constraints": 577,
+  "digest": "82253b61c6f04ff29806cb1a154da16afde82c3a08f75388a3c13eaab1f1c8ca",
+  "objective_terms": 76,
+  "variables": 436
+ },
+ "pico_hbridge/power_rails_backbones": {
+  "constraints": 577,
+  "digest": "82253b61c6f04ff29806cb1a154da16afde82c3a08f75388a3c13eaab1f1c8ca",
+  "objective_terms": 76,
+  "variables": 436
+ },
+ "pmod_hv/power_rails": {
+  "constraints": 356,
+  "digest": "a6f66b11e8cc3afc36520e01094a948fafdcf8e7de7035c2c95c289b7d3ff45a",
+  "objective_terms": 40,
+  "variables": 279
+ },
+ "pmod_hv/power_rails_backbones": {
+  "constraints": 377,
+  "digest": "f95135e6ecca9f831ed404a84c20295196f490ef5150aedad6861b461b5f3f97",
+  "objective_terms": 52,
+  "variables": 293
+ },
+ "tally_power/power_rails": {
+  "constraints": 1606,
+  "digest": "70309330df293d6774bb2d28320884af45e9ed42fbc717720930391122da7582",
+  "objective_terms": 70,
+  "variables": 1235
+ },
+ "tally_power/power_rails_backbones": {
+  "constraints": 1783,
+  "digest": "686c0cda7e586296cfb24c42d4272cc03c2b1b0d6615a3a0cd3246a561ce4570",
+  "objective_terms": 82,
+  "variables": 1367
+ },
+ "tally_timecode/power_rails": {
+  "constraints": 2023,
+  "digest": "12443746b0a6505074bf77c7fe6cc68a14cbeca2ff702a45ef5dc22fb2e483a3",
+  "objective_terms": 111,
+  "variables": 1537
+ },
+ "tally_timecode/power_rails_backbones": {
+  "constraints": 2023,
+  "digest": "12443746b0a6505074bf77c7fe6cc68a14cbeca2ff702a45ef5dc22fb2e483a3",
+  "objective_terms": 111,
+  "variables": 1537
+ },
+ "uno_r4_power/power_rails": {
+  "constraints": 3182,
+  "digest": "9506d1ac740e831efca54318ea0e28b02dcd18a4b199864e31101a7e5f9fbfa5",
+  "objective_terms": 129,
+  "variables": 2402
+ },
+ "uno_r4_power/power_rails_backbones": {
+  "constraints": 3710,
+  "digest": "f6ff4e942293056c6bd349284a89d908644fcedacdfdb8aba387685741c921c4",
+  "objective_terms": 151,
+  "variables": 2803
+ }
+}
