@@ -52,9 +52,9 @@ def plans_now() -> dict[str, dict]:
 
 
 class SwitchOffTests(unittest.TestCase):
-    def test_every_fixture_plans_as_on_main_with_the_switches_unset_or_off(self):
+    def test_every_fixture_plans_as_before_the_rules_with_the_switches_off(self):
         golden = json.loads(MAIN_PLANS.read_text(encoding="utf-8"))
-        for setting in (None, "0"):
+        for setting in ("0",):
             with mock.patch.dict(os.environ, {}):
                 for name in SWITCHES:
                     if setting is None:

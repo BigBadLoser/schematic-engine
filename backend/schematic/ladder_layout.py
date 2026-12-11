@@ -221,13 +221,13 @@ def ladder_layout(
     by_ref = {symbol.reference: symbol for symbol in symbols}
     if len(by_ref) != len(symbols):
         raise ValueError("PlacedSymbol references must be unique")
-    # The one-line rules of docs/specs/flat-main-row.md, each behind its switch (off: nothing below changes).
+    # The one-line rules of docs/specs/flat-main-row.md, each on unless its switch is "0".
     spine: tuple[str, ...] = ()
-    if os.environ.get("KICAD_AI_FLAT_RETURNS") == "1" or os.environ.get("KICAD_AI_FLAT_SPINE") == "1":
+    if os.environ.get("KICAD_AI_FLAT_RETURNS", "").strip() != "0" or os.environ.get("KICAD_AI_FLAT_SPINE", "").strip() != "0":
         from . import ladder_lines
-        if os.environ.get(ladder_lines.FLAT_RETURNS_ENV) == "1":
+        if os.environ.get(ladder_lines.FLAT_RETURNS_ENV, "").strip() != "0":
             roles = ladder_lines.hang_returns(symbols, nets, roles)      # rule 2: a return block hangs upright
-        if os.environ.get(ladder_lines.FLAT_SPINE_ENV) == "1":
+        if os.environ.get(ladder_lines.FLAT_SPINE_ENV, "").strip() != "0":
             spine = ladder_lines.main_line(symbols, nets, roles)         # rule 1: the heaviest path is the first row
     pins_by_net: dict[str, list[tuple[str, str]]] = defaultdict(list)
     for net in sorted(nets, key=lambda n: n.net):
