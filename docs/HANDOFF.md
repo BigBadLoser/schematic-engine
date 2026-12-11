@@ -140,6 +140,25 @@ two have fixes waiting, the next two a confirmed plan:
   earlier failures; both sheets now fail in routing. uno: the re-solve from the heuristic layout is still spread (parts
   at x ~ 970 mm) and a route crosses #FLG3; work under way on branch `power-pull` (a closeness term in the objective
   for parts joined only by power nets). bitaxe: route SW crosses Q2's body; goes with the router fix below.
+- **State at the end of 2026-12-12** (the gate exits 0, 13 of 14, in the default state). Read this first.
+  - **Measured against the human originals** (`scripts/ci/compare_human.py`, `docs/specs/human-comparison.md`): the
+    engine's sheets use the same area and part spacing but are folded. Medians, human / engine: width 142 / 103 mm,
+    height 40 / 50, width over height 3.2 / 1.6, bends per 100 mm of wire 2.4 / 4.3, power symbols 11 / 14.
+  - **Cause:** inside a block the chain is one row; the plan stacks block groups under each other and the solver
+    takes that order as hard, so no price can put two groups level. Design: `docs/specs/flat-main-row.md` (four
+    rules; the owner delegated its six questions, all answered yes). `scripts/ci/line_report.py` prints which rule
+    fires on which fixture.
+  - **Rules 2 and 1 merged and on by default** (`KICAD_AI_FLAT_RETURNS`, `KICAD_AI_FLAT_SPINE`; `0` turns each off;
+    planner only). Rule 2, a return block stands upright on its rail: bms_supply 238.8/13/0 to 185.4/5/0. Rule 1,
+    the main line is the heaviest path: gamma_preamp 242.6/9/0 to 226.1/9/0, one row. No other sheet moves.
+    Known cost: bms with the backbone switch also on has 1 field collision (a diode's value over the inductor's text).
+  - **Not merged:** branch `flat-prices` (a bend costs 5 mm, height 0.24 mm per mm; the objective had no bend price
+    before). Corners 149 to 128, crossings 14 to 11 over 13 sheets, gamma_sipm, bms and pmod better; uno (a 100 mm
+    gap) and tally_timecode (jacks tangled) worse; height does not move. Re-run on top of rules 3 and 4. Its commits
+    carry a wrong co-author line: squash on merge.
+  - **Next:** rules 3 and 4 (`Plan.lines`, groups of one line side by side in the solver, level as a price; a
+    solver edit, cold gate), then the prices again, then the backbone default.
+  - Text-room repair after the solve merged 2026-12-11 (see the block below).
 - **State at the end of 2026-12-06** (the gate exits 0, 13 of 14, in the default state). Read this first; it
   supersedes the two blocks below where they differ.
   - **Defaults flipped 2026-12-02:** the solver's own wires (`KICAD_AI_ROUTE_FROM_PLAN`) and the wire polish

@@ -5,13 +5,13 @@
  },
  "corpus_bms_supply": {
   "built": true,
-  "corners": 13,
+  "corners": 5,
   "crossings": 0,
   "field_collisions": 0,
   "netlist": "PASS",
   "shorts": 0,
   "throughs": 0,
-  "wire_mm": 238.76
+  "wire_mm": 185.42
  },
  "corpus_gamma_preamp": {
   "built": true,
@@ -21,7 +21,7 @@
   "netlist": "PASS",
   "shorts": 0,
   "throughs": 0,
-  "wire_mm": 242.572
+  "wire_mm": 226.062
  },
  "corpus_gamma_sipm": {
   "built": true,
