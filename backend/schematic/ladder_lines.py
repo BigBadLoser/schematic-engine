@@ -1,7 +1,8 @@
 """A read-only report of which "one line" rules would fire on a sheet (step 1 of docs/specs/flat-main-row.md).
 
-Nothing here is used by the build path: ``line_report`` reads the block graph the planner already builds
-(``ladder_layout._plan_blocks``, through its ``trace`` argument) and says where the four rules of the design would act:
+``line_report`` is read-only: it reads the block graph the planner already builds (``ladder_layout._plan_blocks``,
+through its ``trace`` argument) and says where the four rules of the design would act.  The planner uses the findings
+only behind switches that are off by default (``hang_returns``, rule 2, ``KICAD_AI_FLAT_RETURNS=1``; ``main_line``, rule 1, ``KICAD_AI_FLAT_SPINE=1``).  The rules:
 
 1. the main line is the heaviest path of the block graph (most chain parts), when that path spans more than one of today's rows;
 2. a return block (two-pin parts only, entered from a net of the line, leaving into a non-through pin of a line part) hangs;
@@ -58,6 +59,7 @@ class BlockGraph:
     pins_by_net: dict[str, list[tuple[str, str]]]
     by_ref: dict[str, PlacedSymbol]
     styles: dict[str, str] = field(default_factory=dict)
+    chain_rails: frozenset = frozenset()          # supplies one stage passes to the next (drawn as symbols or as one wire)
 
     def wired(self, a: str, b: str) -> set[str]:
         """Nets that are drawn as wires (not rails, not power symbols) and touch both blocks."""
@@ -115,7 +117,8 @@ def block_graph(symbols: Sequence[PlacedSymbol], nets: Sequence[Connection], rol
     nodes = tuple(block for block in chains if block not in off)
     return BlockGraph(chains, nodes, trace["edges"], trace["links"], trace["rows"], trace["hangs"], trace["stacks"],
                       tuple(trace["lone"]), trace["fan_out"], trace["part_roles"], trace["rank"], trace["block_of"],
-                      roles.rails, dict(pins_by_net), by_ref, {net.net: net.style for net in nets})
+                      roles.rails, dict(pins_by_net), by_ref, {net.net: net.style for net in nets},
+                      frozenset(getattr(roles, "chain_rails", ())))
 
 
 # ---------------------------------------------------------------------------------------------------------------------
@@ -138,7 +141,8 @@ def _return_candidates(graph: BlockGraph) -> dict[str, list[tuple[str, str]]]:
             if leave in graph.rails or graph.styles.get(leave) == "power" or chain[-1] not in {r for r, _p in leave_pins}:
                 continue
             for entry, entry_pins in sorted(graph.pins_by_net.items()):
-                if (entry in graph.rails or graph.styles.get(entry) == "power" or entry == leave
+                # (the entry may be a supply the line passes from stage to stage, drawn as symbols or as one wire)
+                if (entry in graph.rails or (graph.styles.get(entry) == "power" and entry not in graph.chain_rails) or entry == leave
                         or chain[0] not in {r for r, _p in entry_pins} or not other_blocks(entry, block) or not other_blocks(leave, block)):
                     continue
                 found.setdefault(block, []).append((entry, leave))
@@ -207,6 +211,27 @@ def _nets_between(graph: BlockGraph, a: set[str], b: set[str]) -> list[tuple[str
     return out
 
 
+def return_blocks(graph: BlockGraph) -> dict[str, tuple[str, str, str, str]]:
+    """Rule 2: the return blocks of the graph, as ``{block: (entry net, leaving net, host part, host pin)}``.
+
+    A block is found against the line that remains without it (latest block first: a block is tested against the line
+    that remains once the later ones that qualify are out of it); a block between the same two nets as a return (a
+    parallel return network) is one too."""
+    nodes = set(graph.nodes)
+    candidates = _return_candidates(graph)
+    returns: dict[str, tuple[str, str, str, str]] = {}
+    for block, pairs in sorted(candidates.items(), key=lambda item: -graph.rank[item[0]]):
+        without = _heaviest_path(graph, nodes - {block} - set(returns))
+        hit = _closes_loop(graph, block, pairs, without) if without else None
+        if hit:
+            returns[block] = hit
+    for block, pairs in sorted(candidates.items()):
+        for _other, (entry, leave, host, pin) in sorted(returns.items()):
+            if block not in returns and (entry, leave) in pairs:
+                returns[block] = (entry, leave, host, pin)
+    return returns
+
+
 def line_report(symbols: Sequence[PlacedSymbol], nets: Sequence[Connection], roles) -> LineReport:
     graph = block_graph(symbols, nets, roles)
     report = LineReport(graph)
@@ -226,19 +251,7 @@ def line_report(symbols: Sequence[PlacedSymbol], nets: Sequence[Connection], rol
                 break
 
     # Rule 2: a return block is found against the line that remains without it, then taken out of the graph.
-    candidates = _return_candidates(graph)
-    returns: dict[str, tuple[str, str, str, str]] = {}
-    # (latest first: a block is tested against the line that remains once the later ones that qualify are out of it)
-    for block, pairs in sorted(candidates.items(), key=lambda item: -graph.rank[item[0]]):
-        without = _heaviest_path(graph, nodes - {block} - set(returns))
-        hit = _closes_loop(graph, block, pairs, without) if without else None
-        if hit:
-            returns[block] = hit
-    # a block between the same two nets as a return (a parallel return network) is one too
-    for block, pairs in sorted(candidates.items()):
-        for other, (entry, leave, host, pin) in sorted(returns.items()):
-            if block not in returns and (entry, leave) in pairs:
-                returns[block] = (entry, leave, host, pin)
+    returns = return_blocks(graph)
     line_nodes = nodes - set(returns)
     line = _heaviest_path(graph, line_nodes) if line_nodes else ()
     report.main_line = line
@@ -392,3 +405,80 @@ def roles_from_json(data: Mapping) -> "Roles":
         {k: Lane(**{**v, "series": tuple(v["series"]), "nets": tuple(v["nets"])}) for k, v in data.get("lanes", {}).items()},
         tuple(data.get("chain_rails", ())),
     )
+
+
+# ---------------------------------------------------------------------------------------------------------------------
+# what the planner does with the findings (docs/specs/flat-main-row.md steps 2 and 3, each behind its own switch)
+
+FLAT_RETURNS_ENV = "KICAD_AI_FLAT_RETURNS"     # "1": rule 2, a return block hangs upright from the line (step 2)
+FLAT_SPINE_ENV = "KICAD_AI_FLAT_SPINE"         # "1": rule 1, the main line is the heaviest path (step 3)
+
+
+def hang_returns(symbols: Sequence[PlacedSymbol], nets: Sequence[Connection], roles):
+    """The roles with every return block (rule 2) hung from the line instead of standing on a chain row.
+
+    The block's parts hang below the wire of the net it is entered by, as an upright stack: the part that meets the
+    entry net hangs from the line part that net leaves (the last such part along the line), each next part hangs from
+    the part before it by the net they share, its far pin down.  What the roles hang on a net of the block from a line
+    part (a pull-down under the control pin the block returns to) hangs from the block's part on that net instead, so it
+    stands under the stack.  The returning net then has no chain pin but the control pin's: the planner leaves its height
+    free and the wire runs back to that pin.  Returns ``roles`` itself when no block qualifies or the walk does not
+    close (a part that reaches neither the entry net nor a part hung before it)."""
+    from .ladder_roles import Attachment
+
+    graph = block_graph(symbols, nets, roles)
+    returns = return_blocks(graph)
+    if not returns:
+        return roles
+    line = _heaviest_path(graph, set(graph.nodes) - set(returns))
+    position = {ref: i for i, b in enumerate(line) for ref in graph.chains[b]}
+    nets_of: dict[str, list[str]] = defaultdict(list)
+    for name, pin_list in sorted(graph.pins_by_net.items()):
+        for ref, _pin in pin_list:
+            nets_of[ref].append(name)
+    chains = dict(roles.chains)
+    attachments = dict(roles.attachments)
+    changed = False
+    for block, (entry, _leave, _host, _pin) in sorted(returns.items()):
+        parts = graph.chains[block]
+        if tuple(roles.chains.get(block, ())) != parts:
+            continue                          # part of the block is drawn by another rule (a stacked pair): leave it
+        # (the line part the entry net leaves; failing that, the last chain part on it of a block that stays on a row)
+        order = {ref: (position.get(ref, -1), graph.rank[b], graph.chains[b].index(ref)) for b in graph.nodes
+                 if b not in returns for ref in graph.chains[b]}
+        hosts = [ref for ref, _p in graph.pins_by_net[entry] if ref in order]
+        if not hosts:
+            continue
+        reached = {entry: max(hosts, key=lambda ref: (order[ref], ref))}     # net -> the part a wire on it hangs from
+        hung: dict[str, Attachment] = {}
+        for ref in parts:
+            if len(nets_of[ref]) != 2:
+                break
+            near = next((name for name in nets_of[ref] if name in reached), None)
+            if near is None:
+                break
+            far = next(name for name in nets_of[ref] if name != near)
+            hung[ref] = Attachment(reached[near], near, far, "ground")
+            if far not in graph.rails:
+                reached.setdefault(far, ref)
+        if len(hung) != len(parts):
+            continue
+        inner = {name: host for name, host in reached.items() if name != entry}
+        for ref, item in sorted(roles.attachments.items()):
+            if item.net in inner and ref not in hung and item.host in position:
+                attachments[ref] = Attachment(inner[item.net], item.net, item.rail, item.side)
+        attachments.update(hung)
+        del chains[block]
+        changed = True
+    if not changed:
+        return roles
+    from dataclasses import replace
+    return replace(roles, chains=chains, attachments=dict(sorted(attachments.items())))
+
+
+def main_line(symbols: Sequence[PlacedSymbol], nets: Sequence[Connection], roles) -> tuple[str, ...]:
+    """Rule 1: the blocks of the heaviest path, left to right, when it gathers blocks that today stand in different
+    rows; ``()`` when it does not (today's greedy rows already hold it, or there is no path of two blocks)."""
+    report = line_report(symbols, nets, roles)
+    found = report.fired(1)
+    return found[0].blocks if found else ()

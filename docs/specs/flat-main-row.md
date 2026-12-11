@@ -327,3 +327,54 @@ current.
    separate small step in that strand.
 6. **Order of work:** steps 1 to 3 now (planner only, parallel to `flat-prices`), step 4 after `flat-prices` is decided?
    *Recommend yes.*
+
+### Owner's decisions (2026-12-11)
+
+Yes to all six: (1) a line breaks at a block boundary above 250 mm; (2) two short sibling branches may stand side by
+side, three or more stay stacked; (3) a feedback divider stands upright on the output rail with its net running back to
+the controller's pin; (4) the left-to-right order of a line is hard and its level is a price; (5) a chain rail whose pins
+lie at both ends of a line is drawn with power symbols; (6) build rules 1 and 2 now (steps 2 and 3), rules 3 and 4 later.
+
+## 7. As built
+
+Detection is `backend/schematic/ladder_lines.py` (step 1); the planner reads it behind two switches, both off by default,
+both in `ladder_layout.ladder_layout` (ladder_layout.py:224-232). Neither touches `ladder_plan.py` or `ladder_solve.py`,
+so the solver cache key moves only for a sheet whose plan moves. With both switches unset or `0` every fixture's plan
+equals main's (`tests/fixtures/flat_rows/main_plans.json`, four variants per fixture: as stored, with backbones, and both
+with the chain rails drawn as power symbols as a real build has them; `tests/unit/test_flat_rows.py`), and the default
+gate equals `expected.json` row for row.
+
+**Step 2, rule 2 (`KICAD_AI_FLAT_RETURNS=1`).** `ladder_lines.hang_returns` turns each return block `return_blocks`
+finds into attachments: the part on the entry net hangs below that net's wire from the line part the net leaves (the
+last along the line), each next part from the one before by their shared net, and a part the roles hung on one of the
+block's nets from a line part (bms: R31 under U3.5) hangs from the block's part instead. The returning net is then free
+in the plan and the solver runs it back to the control pin. One change to detection: the entry net may be a chain rail
+drawn as power symbols (the fixtures hold bms's +3V3 as a wire, a real build as symbols; without this the rule would not
+fire in the build); `line_report` on the 14 fixtures is unchanged. Fires on bms_supply (and bitaxe_power, which still
+fails on the MCP timeout). bms plan: `hang R28 on +3V3 below of L2.2 rank 2`, `hang R31 on FB below of R28.2`.
+
+| bms_supply | wire mm | corners | crossings | fields | body w × h | aspect | corners /100 mm |
+|---|---|---|---|---|---|---|---|
+| main | 238.8 | 13 | 0 | 0 | 103.4 × 34.0 | 3.04 | 5.4 |
+| switch on | 185.4 | 5 | 0 | 0 | 108.2 × 27.2 | 3.98 | 2.7 |
+| main, backbone on | 289.6 | 12 | 0 | 0 | | | |
+| switch on, backbone on | 207.0 | 6 | 0 | **1** | | | |
+
+(human: 142.5 × 24.6, aspect 5.78, 1.8 corners /100 mm.) The long FB loop round the row is gone; R28 stands upright
+over the FB junction with R31. With the backbone on, R28 stands on the +3V3 wire beside C17/C18 as the person draws it,
+but D9's value text now collides with L2's reference (one field collision; the text-room repair works on hung parts'
+text only). Every other sheet is a cache hit and unchanged with the switch on.
+
+**Step 3, rule 1 (`KICAD_AI_FLAT_SPINE=1`).** `ladder_lines.main_line` returns the heaviest path when rule 1 fires;
+`_plan_blocks(spine=)` makes it the first row in path order and groups the rest as before. Fires on gamma_preamp only:
+`row reference#0: U7 R1 R5 U2` instead of `R5 R1 U7 | U2`.
+
+| gamma_preamp | wire mm | corners | crossings | body w × h | aspect | corners /100 mm |
+|---|---|---|---|---|---|---|
+| main | 242.6 | 9 | 0 | 92.2 × 106.2 | 0.87 | 3.7 |
+| switch on | 226.1 | 9 | 0 | 133.9 × 79.5 | 1.68 | 4.0 |
+
+(human: 128.0 × 42.9, aspect 2.98.) The fold is gone: reference, bias, protection and amplifier read left to right on one
+row. Corners per 100 mm rose only because the wire is shorter with the same corners. Height stays large because the two
+decoupling capacitors (rail-only, not on any line) stand above and below; that is the block-arrangement item, not this
+rule. Every other sheet is a cache hit and unchanged with the switch on.
