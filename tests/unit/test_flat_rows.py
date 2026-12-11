@@ -23,7 +23,7 @@ from backend.schematic.placement_refinement import Connection, OrientedGeometry,
 ROOT = Path(__file__).resolve().parents[2]
 FIXTURES = ROOT / "tests" / "fixtures" / "ladder"
 MAIN_PLANS = ROOT / "tests" / "fixtures" / "flat_rows" / "main_plans.json"
-SWITCHES = ("KICAD_AI_FLAT_RETURNS", "KICAD_AI_FLAT_SPINE")
+SWITCHES = ("KICAD_AI_FLAT_RETURNS", "KICAD_AI_FLAT_SPINE", "KICAD_AI_FLAT_LINE")
 LEFT, RIGHT, UP, DOWN = (-1.0, 0.0), (1.0, 0.0), (0.0, -1.0), (0.0, 1.0)
 
 

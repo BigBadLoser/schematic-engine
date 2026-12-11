@@ -7,7 +7,7 @@ behind switches that are on unless set to ``0`` (``hang_returns``, rule 2, ``KIC
 1. the main line is the heaviest path of the block graph (most chain parts), when that path spans more than one of today's rows;
 2. a return block (two-pin parts only, entered from a net of the line, leaving into a non-through pin of a line part) hangs;
 3. an edge group (a connector with at most one two-pin part, joined to the line only through fan-out pins or non-through pins)
-   stands at an end of the line (``line_end`` says which; ``edge_joins``, ``KICAD_AI_FLAT_LINE=1``, off by default);
+   stands at an end of the line (``line_end`` says which; ``edge_joins``, ``KICAD_AI_FLAT_LINE``, on unless ``0``);
 4. two sibling branches fed by one net, each a group of today's, never rejoining, stand side by side.
 
 Every rule is stated on roles and graph structure: no circuit, part, reference or net is named anywhere.
@@ -438,7 +438,7 @@ def roles_from_json(data: Mapping) -> "Roles":
 
 FLAT_RETURNS_ENV = "KICAD_AI_FLAT_RETURNS"     # not "0": rule 2, a return block hangs upright from the line (step 2)
 FLAT_SPINE_ENV = "KICAD_AI_FLAT_SPINE"         # not "0": rule 1, the main line is the heaviest path (step 3)
-FLAT_LINE_ENV = "KICAD_AI_FLAT_LINE"           # "1": rule 3, an edge group stands at the line's end (step 4; off by default)
+FLAT_LINE_ENV = "KICAD_AI_FLAT_LINE"           # not "0": rule 3, an edge group stands at the line's end (step 4)
 
 
 def hang_returns(symbols: Sequence[PlacedSymbol], nets: Sequence[Connection], roles):

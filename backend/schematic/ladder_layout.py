@@ -230,7 +230,7 @@ def ladder_layout(
             roles = ladder_lines.hang_returns(symbols, nets, roles)      # rule 2: a return block hangs upright
         if os.environ.get(ladder_lines.FLAT_SPINE_ENV, "").strip() != "0":
             spine = ladder_lines.main_line(symbols, nets, roles)         # rule 1: the heaviest path is the first row
-    if os.environ.get("KICAD_AI_FLAT_LINE", "").strip() == "1":
+    if os.environ.get("KICAD_AI_FLAT_LINE", "").strip() != "0":
         from . import ladder_lines
         edges = ladder_lines.edge_joins(symbols, nets, roles)            # rule 3: an edge group stands at the line's end
     pins_by_net: dict[str, list[tuple[str, str]]] = defaultdict(list)

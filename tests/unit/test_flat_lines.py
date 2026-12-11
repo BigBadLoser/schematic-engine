@@ -1,5 +1,5 @@
 """Rule 3 of docs/specs/flat-main-row.md (step 4): an edge group stands at the end of the main line, side by side with it
-(``Plan.lines``, ``KICAD_AI_FLAT_LINE=1``, off by default).
+(``Plan.lines``, ``KICAD_AI_FLAT_LINE``, on unless ``0``).
 
 Golden files (``tests/fixtures/flat_lines``), recorded with main's code before lines existed, with its default switches:
 ``default_plans.json``, every fixture's plan in the four variants of ``test_flat_rows``; ``default_models.json``, a digest of
@@ -81,15 +81,15 @@ def _switch(value):
 
 
 class SwitchTests(unittest.TestCase):
-    """The switch off (unset or "0") changes no plan and no solver model; on, it changes only the sheets with an edge group."""
+    """The switch off ("0") changes no plan and no solver model; on, it changes only the sheets with an edge group."""
 
     golden_plans = json.loads((GOLDEN / "default_plans.json").read_text(encoding="utf-8"))
     golden_models = json.loads((GOLDEN / "default_models.json").read_text(encoding="utf-8"))
 
     def test_switch_off_plans_and_models_are_main_s(self):
-        for value in (None, "0"):
+        for value in ("0",):
             with _switch(value):
-                plans, models = plans_and_models(models=value is None)
+                plans, models = plans_and_models(models=True)
             for name in sorted(self.golden_plans):
                 with self.subTest(switch=value, plan=name):
                     self.assertNotIn("lines", plans[name])
@@ -173,7 +173,7 @@ class EdgeGroupTests(unittest.TestCase):
 
     def test_the_switch_puts_the_edge_group_beside_the_line_and_the_solver_keeps_it_there_level(self):
         symbols, nets, roles = passthrough()
-        with _switch(None):
+        with _switch("0"):
             before, _ = plan_and_layout(symbols, nets, roles, text_widths={}, partial=True)
         with _switch("1"):
             plan, heuristic = plan_and_layout(symbols, nets, roles, text_widths={}, partial=True)
