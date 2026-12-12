@@ -113,8 +113,8 @@ class BackRunTests(unittest.TestCase):
 
 
 class SwitchTests(unittest.TestCase):
-    def test_the_switch_is_off_unless_it_is_one(self):
-        for value, on in ((None, False), ("", False), ("0", False), ("1", True)):
+    def test_the_switch_is_on_unless_it_is_zero(self):
+        for value, on in ((None, True), ("", True), ("0", False), ("1", True)):
             with mock.patch.dict(os.environ, {}):
                 os.environ.pop(RAIL_SYMBOLS_ENV, None)
                 if value is not None:

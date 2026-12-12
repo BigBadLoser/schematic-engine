@@ -521,12 +521,12 @@ def edge_joins(symbols: Sequence[PlacedSymbol], nets: Sequence[Connection], role
 # ---------------------------------------------------------------------------------------------------------------------
 # owner question 5: a net that runs back against a line is drawn without a wire (docs/specs/flat-main-row.md)
 
-RAIL_SYMBOLS_ENV = "KICAD_AI_RAIL_SYMBOLS"     # "1": such a net is drawn with a label at each pin (off by default)
+RAIL_SYMBOLS_ENV = "KICAD_AI_RAIL_SYMBOLS"     # such a net is drawn with a label at each pin; "0" turns it off
 
 
 def rail_symbols_on() -> bool:
     import os
-    return os.environ.get(RAIL_SYMBOLS_ENV, "").strip() == "1"
+    return os.environ.get(RAIL_SYMBOLS_ENV, "").strip() != "0"
 
 
 def plan_lines(plan) -> list[tuple[str, ...]]:

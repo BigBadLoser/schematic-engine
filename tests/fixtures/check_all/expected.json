@@ -1,7 +1,7 @@
 {
  "corpus_bitaxe_power": {
   "built": false,
-  "known_failure": "Could not reach MCP Pro at inprocess://extended-server: timed out"
+  "known_failure": "Schematic connectivity gate failed: Connectivity smells suggest the schematic is not ready for PCB or release work. | \"Isolated footprint symbols: 0\", ; \"Hierar"
  },
  "corpus_bms_supply": {
   "built": true,
@@ -55,13 +55,13 @@
  },
  "corpus_pmod_hv": {
   "built": true,
-  "corners": 9,
+  "corners": 6,
   "crossings": 2,
   "field_collisions": 0,
   "netlist": "PASS",
   "shorts": 0,
   "throughs": 0,
-  "wire_mm": 246.38
+  "wire_mm": 137.16
  },
  "corpus_tally_power": {
   "built": true,

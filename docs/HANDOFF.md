@@ -169,9 +169,16 @@ two have fixes waiting, the next two a confirmed plan:
     keep a hard left-to-right order in the solver, level is a price of 1 per mm plus 10 mm a step). An edge
     connector stands at the end of the main line: tally_timecode 369.6/18/3 to 509.3/22/0 (jacks at both ends,
     level), pmod_hv 213.4/11/2 to 246.4/9/2 (output connector right of the converter). No other sheet moves.
-  - **Next:** the bend and height prices again on top of this; pmod_hv's +HV wire looping over the row (owner
-    question 5: a rail with pins at both ends of a line drawn as power symbols); rule 4 (sibling branches,
-    demo_opamp); then the backbone default.
+  - **Rails that run back, merged and on by default** (`KICAD_AI_RAIL_SYMBOLS`, `0` turns it off; owner question 5;
+    `ladder_lines.back_runs`, planner and build plumbing only). A wire net wholly on one line, joining an end
+    connector to a pin that faces away from it, is drawn with a label at each pin. pmod_hv 246.4/9/2 with 2
+    fallback nets to 137.2/6/2 with none; no other sheet selects a net or moves. They are labels, not power
+    symbols: the corpus converter reads the person's +HV/-HV symbols as signal nets (possible converter gap).
+    Known cost: the two output capacitors on those nets stand by the connectors, not at the converter's pins (a part
+    hung on a net with no wire gets no pull to its host in the solver).
+  - **bitaxe** now fails with "Schematic connectivity gate failed", not the MCP timeout; still the known failure.
+  - **Next:** rule 4 (sibling branches, demo_opamp); the backbone default; hung parts on a label net pulled to
+    their host; the owner's verdict on `flat-prices-2`.
   - Text-room repair after the solve merged 2026-12-11 (see the block below).
 - **State at the end of 2026-12-06** (the gate exits 0, 13 of 14, in the default state). Read this first; it
   supersedes the two blocks below where they differ.

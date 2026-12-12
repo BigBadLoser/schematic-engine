@@ -44,7 +44,7 @@ HINT_ENV = "KICAD_AI_LADDER_HINT"          # "heuristic": the solver starts from
 # Off by default: the real sheet still draws a power symbol on every pin (step 3 of docs/specs/supply-backbone.md), and the
 # solver gives a backbone pin no room for that symbol.
 BACKBONE_ENV = "KICAD_AI_SUPPLY_BACKBONE"
-# "1": a net whose wire would run back against a line is drawn with a label at each pin (``ladder_lines.back_runs``,
+# Unless "0": a net whose wire would run back against a line is drawn with a label at each pin (``ladder_lines.back_runs``,
 # owner question 5 of docs/specs/flat-main-row.md). Off by default.
 RAIL_SYMBOLS_ENV = "KICAD_AI_RAIL_SYMBOLS"
 
@@ -293,7 +293,7 @@ def _placements(widened: list[Any], nets: list[Any], intent: Any, roles: Any,
         plan, heuristic = plan_and_layout(widened, nets, roles, text_widths=text_widths(intent), partial=True,
                                           backbones=backbones_on())
         _LABEL_NETS.clear()
-        if os.environ.get(RAIL_SYMBOLS_ENV, "").strip() == "1":
+        if os.environ.get(RAIL_SYMBOLS_ENV, "").strip() != "0":
             from backend.schematic import ladder_lines
             # a net whose wire would run back against a line is drawn with a label at each pin: planned again without it
             back = ladder_lines.back_runs(plan, widened, nets, roles)
