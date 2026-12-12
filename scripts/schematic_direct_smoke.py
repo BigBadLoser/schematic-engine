@@ -31,7 +31,7 @@ from backend.schematic.placement_refinement import Placement
 from scripts.schematic_validation_fixtures import build_fixture
 
 
-PLAN_KEYS = ("wires", "wire_tips", "backbones")
+PLAN_KEYS = ("wires", "wire_tips", "backbones", "label_nets")
 
 
 def load_placement(path: Path) -> dict[str, Placement]:
@@ -52,6 +52,18 @@ def load_planned_wires(path: Path) -> dict | None:
     return planned_wires.nets_for_drawing(json.loads(path.read_text(encoding="utf-8")))
 
 
+def with_label_nets(intent, path: Path):
+    """The intent with every net the placement file lists under ``"label_nets"`` drawn with a label at each pin
+    (``routing="label"``): a net the plan draws without a wire because it would run back against a line
+    (``ladder_lines.back_runs``, ``KICAD_AI_RAIL_SYMBOLS=1``). Without the key the intent is returned as it is."""
+    names = set(json.loads(path.read_text(encoding="utf-8")).get("label_nets") or ())
+    if not names:
+        return intent
+    nets = tuple(replace(net, routing="label") if net.name in names and net.kind not in ("power", "ground") else net
+                 for net in intent.nets)
+    return replace(intent, nets=nets)
+
+
 def prepare_libraries(libraries: Path, project: Path, intent):
     """A fixture whose parts are not all in KiCad's libraries brings a project of its own (``SBX_DIRECT_LIBS``: a folder with
     a ``sym-lib-table`` and ``library-nicknames.json``). The table goes into the build's project folder, which is where the
@@ -70,7 +82,7 @@ def main() -> int:
     artifact_root.mkdir(parents=True, exist_ok=True)
     fixture = REPO_ROOT / "tests" / "fixtures" / "schematic_engine" / "engine_smoke.kicad_sch"
     fixture_name = os.getenv("KICAD_AI_SCHEMATIC_FIXTURE", "").strip()
-    intent = build_fixture(fixture_name)
+    intent = with_label_nets(build_fixture(fixture_name), Path(sys.argv[2]))
     with tempfile.TemporaryDirectory(prefix="kicad-ai-direct-") as directory:
         project = Path(directory)
         schematic = project / "mcu_smoke.kicad_sch"

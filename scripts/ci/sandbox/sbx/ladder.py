@@ -44,6 +44,9 @@ HINT_ENV = "KICAD_AI_LADDER_HINT"          # "heuristic": the solver starts from
 # Off by default: the real sheet still draws a power symbol on every pin (step 3 of docs/specs/supply-backbone.md), and the
 # solver gives a backbone pin no room for that symbol.
 BACKBONE_ENV = "KICAD_AI_SUPPLY_BACKBONE"
+# "1": a net whose wire would run back against a line is drawn with a label at each pin (``ladder_lines.back_runs``,
+# owner question 5 of docs/specs/flat-main-row.md). Off by default.
+RAIL_SYMBOLS_ENV = "KICAD_AI_RAIL_SYMBOLS"
 
 
 def backbones_on() -> bool:
@@ -57,6 +60,16 @@ _BACKBONE_SYMBOL_PINS: dict[str, str] = {}
 
 def backbone_symbol_pins() -> dict[str, str]:
     return dict(_BACKBONE_SYMBOL_PINS)
+
+
+# The nets of the plan ``_placements`` last made that are drawn with a label at each pin instead of a wire, because their
+# wire would run back against a line (``ladder_lines.back_runs``, ``KICAD_AI_RAIL_SYMBOLS=1``); the placement file carries
+# them to the build (``"label_nets"``). Empty with the switch off.
+_LABEL_NETS: list[str] = []
+
+
+def label_nets() -> list[str]:
+    return list(_LABEL_NETS)
 
 
 @dataclass
@@ -279,6 +292,16 @@ def _placements(widened: list[Any], nets: list[Any], intent: Any, roles: Any,
         # partial: a hung part the heuristic finds no slot for stays in the plan (the solver places it)
         plan, heuristic = plan_and_layout(widened, nets, roles, text_widths=text_widths(intent), partial=True,
                                           backbones=backbones_on())
+        _LABEL_NETS.clear()
+        if os.environ.get(RAIL_SYMBOLS_ENV, "").strip() == "1":
+            from backend.schematic import ladder_lines
+            # a net whose wire would run back against a line is drawn with a label at each pin: planned again without it
+            back = ladder_lines.back_runs(plan, widened, nets, roles)
+            if back:
+                nets = ladder_lines.without_wire(nets, back)
+                plan, heuristic = plan_and_layout(widened, nets, roles, text_widths=text_widths(intent), partial=True,
+                                                  backbones=backbones_on())
+                _LABEL_NETS.extend(back)
         _BACKBONE_SYMBOL_PINS.clear()
         if plan.backbones:
             from backend.schematic.ladder_plan import wired_nets
@@ -351,7 +374,8 @@ def _placements(widened: list[Any], nets: list[Any], intent: Any, roles: Any,
         if deterministic is not None:
             clocks += f"; deterministic {deterministic}"
         return (result.placements, f"solver cpsat: {result.status}" + (f" ({clocks})" if clocks else "")
-                + (" [cached]" if cached is not None else "") + repaired + polished,
+                + (" [cached]" if cached is not None else "") + repaired + polished
+                + (f" [labels, not wires, for {', '.join(_LABEL_NETS)}: they run back against a line]" if _LABEL_NETS else ""),
                 getattr(result.placements, "wires", None) or None)
     layout = _ladder_functions()[1]
     try:
