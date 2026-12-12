@@ -218,3 +218,36 @@ wire rising over them and coming back down to R28 (a U over the PWR_FLAG), the +
 "Feedback" caption moved over C24 and L2. D9's value is now clear and readable. The picture trades a collision for a less usual
 shape; the owner judges. The text check is an estimate of the field placer (it knows no other text and no symbol it has not
 been told about), so it can miss a text that collides only with another text.
+
+## Room for a part's own text on any sheet, as built (2026-12-12, branch `text-room-all`)
+
+Switch `KICAD_AI_TEXT_ROOM_ALL=1`, off by default; unset or `0`, every sheet is built as before. Not a re-solve of the
+placement: the cheapest mechanism that worked is more places in the field placer (`backend/schematic/field_placement.py`,
+`_room_candidates` and `_make_room`, called in `plan_fields` after `_clear_of_wires`). `ladder_solve.py`, the plan and
+`repair_text_room` are untouched, so the solver cache stays warm.
+
+- **Trigger:** after the field solve, a text whose chosen place still collides (with a wire, a symbol, a pin, a fixed text
+  or a junction, or with another chosen text): exactly what the gate counts as a field collision. A sheet with none is
+  not touched (checked: 12 of the 13 building sheets give the same schematic, uuids and write order aside).
+- **Wider places:** the four sides again, every half grid step (0.635 mm) from the first ring (1.05 mm) out to 10.16 mm,
+  slid along the symbol (above and below: from the text's end 1 mm over the symbol's left end to its start 1 mm over the
+  right end; beside: from a line above the symbol to a line below it). Only places clear of everything at the normal margin
+  (1.0 mm) are kept, the part's own pin stubs included; the 24 cheapest, priced at the gap from the symbol plus a fifth of
+  the distance off its axis (0.6 per mm) and the side's preference.
+- **Choice:** the stuck texts gain those places; a text whose chosen place lies on one of them may move among its own
+  places; every other text keeps its place (its row is cut to its chosen place). That small choice is solved again (the
+  same CP-SAT model) and taken only when the sheet's collisions fall; else the first choice stands.
+
+Result (wire mm / corners / crossings / throughs / field collisions / fallback nets): with rule 4 on
+(`KICAD_AI_FLAT_SIBLINGS=1`), demo_opamp 315.5/8/0/0/1/0 to 315.5/8/0/0/0/0: the op-amp's 37 mm value text no longer
+lies on its -5V stub; it stands under the op-amp, below the -5V symbol (about 9 mm below the pin tips), and the -5V text
+moves to the symbol's right. Default state, gamma_sipm 328.9/14/0/0/1/0 to 328.9/14/0/0/0/0: Q4's value (a 13 mm part
+number, on TH1's pin) moves to Q4's upper right, over R20's reference. With the backbone on, bms_supply 207.0/6/0/0/1/0 to
+207.0/6/0/0/0/0: D9's value (on L2's reference: a text-on-text collision) moves left, beside C24, and C24's value moves
+under C24. No other sheet changes, with the switch alone or with rule 4.
+
+What got worse: block captions are written after the fields and avoid them, so they shift: on gamma_sipm "Bias
+Transistors" and "Bias Filter" move right a few mm; on bms the "Feedback" caption, which had no place before, now appears
+above D9's value inside the output filter, away from the feedback divider. A text moved to a wider place is further from
+its part (up to 10 mm) and can stand nearer another part's text (sipm: Q4's value just above "R20"; bms: D9's value beside
+C24). The owner judges the pictures.
