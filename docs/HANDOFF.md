@@ -156,6 +156,15 @@ two have fixes waiting, the next two a confirmed plan:
     before). Corners 149 to 128, crossings 14 to 11 over 13 sheets, gamma_sipm, bms and pmod better; uno (a 100 mm
     gap) and tally_timecode (jacks tangled) worse; height does not move. Re-run on top of rules 3 and 4. Its commits
     carry a wrong co-author line: squash on merge.
+  - **Not merged, re-run on rules 1 to 3:** branch `flat-prices-2` (a bend 2 mm, height 0.12 mm per mm paid per
+    group of wire-joined parts, which stops uno's loose jack group standing 100 mm aside). Over 13 sheets wire
+    3850 to 3818, corners 143 to 133, crossings 11 to 11. Better in the picture: uno (767.0/27/5 to 765.0/25/4,
+    output row tidier), tally_timecode's coupling row is flat and the sheet 14 mm shorter, gamma_sipm loses its field
+    collision. Worse: tally_timecode gains a crossing at the output jack (gate fails), demo_ampac is 20 mm longer
+    with a crowded VBASE corner, piaa_power and tally_power each have parts away from their block. Held because a
+    demo gets worse; every solve on the worse sheets ends at the deterministic limit, so the result follows the
+    search, not the price. Owner may still judge the pictures (scratchpad `flat-prices-2/`); notes in
+    `docs/specs/ladder-placer.md` on that branch.
   - **Rule 3 merged and on by default** (`KICAD_AI_FLAT_LINE`, `0` turns it off; `Plan.lines`, groups of one line
     keep a hard left-to-right order in the solver, level is a price of 1 per mm plus 10 mm a step). An edge
     connector stands at the end of the main line: tally_timecode 369.6/18/3 to 509.3/22/0 (jacks at both ends,
