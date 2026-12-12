@@ -511,6 +511,79 @@ def main_line(symbols: Sequence[PlacedSymbol], nets: Sequence[Connection], roles
     return found[0].blocks if found else ()
 
 
+FLAT_SIBLINGS_ENV = "KICAD_AI_FLAT_SIBLINGS"   # "1": rule 4, two short sibling branches stand side by side (step 5)
+
+
+def flat_siblings_on() -> bool:
+    import os
+    return os.environ.get(FLAT_SIBLINGS_ENV, "").strip() == "1"
+
+
+@dataclass(frozen=True)
+class SiblingJoin:
+    """Rule 4 as the planner applies it: the groups to draw and the join of the far branch to the line."""
+    rows: tuple[tuple[str, ...], ...]   # the groups (block names, left to right), the two changed in place
+    line_row: int                       # the group that holds the fork and the near branch
+    far_row: int                        # the group of the far branch, beside it on the right
+    line_part: str                      # the fork block's part on the shared net (its row carries the line)
+    far_part: str                       # the far branch's part on the shared net (its row is level with it)
+
+
+def sibling_join(symbols: Sequence[PlacedSymbol], nets: Sequence[Connection], roles,
+                 rows: Sequence[Sequence[str]]) -> SiblingJoin | None:
+    """Rule 4 on the groups ``rows`` the planner made (``_plan_blocks``, after rules 1 and 2): one net feeds two sibling
+    branches that never rejoin, each one group's tail; the branch with fewer chain parts follows the fork on its row,
+    the other becomes a group of its own standing right of it, the shared net reaching it as a wire along the line.
+
+    Structure required (else ``None`` and the groups stay stacked as today): ``line_report`` finds rule 4 on a fork
+    block; one branch is the tail of the fork's group (the blocks after the fork) and the other is a whole group after it;
+    the line (both groups' chain widths plus two gaps) is no wider than ``LINE_WIDTH_MM``.  The near branch is the one
+    with fewer chain parts (ties: the one that follows the fork today).  Nothing is named: only blocks, groups and nets."""
+    report = line_report(symbols, nets, roles)
+    found = report.fired(4)
+    if len(found) != 1:
+        return None
+    graph = report.graph
+    fork = found[0].blocks[0]
+    branches = found[0].blocks[1:]
+    rows = [tuple(row) for row in rows]
+    at = next((i for i, row in enumerate(rows) if fork in row), None)
+    if at is None:
+        return None
+    tail = rows[at][rows[at].index(fork) + 1:]
+    other = [i for i, row in enumerate(rows) if i > at and row and set(row) <= set(branches) and not set(row) & set(tail)]
+    if not tail or len(other) != 1 or set(tail) | set(rows[other[0]]) != set(branches) or set(tail) & set(rows[other[0]]):
+        return None
+    if not all(graph.neighbours(b) & ({fork} | set(group)) for group in (tail, rows[other[0]]) for b in group):
+        return None
+    far_at = other[0]
+
+    def parts(group) -> int:
+        return sum(len(graph.chains[b]) for b in group)
+
+    near, far = (rows[far_at], tail) if parts(rows[far_at]) < parts(tail) else (tail, rows[far_at])
+    head = rows[at][:rows[at].index(fork) + 1]
+    width = sum(graph.width(b) for b in (*head, *near, *far)) + 2 * _GAP_MM * 2
+    if width > LINE_WIDTH_MM:
+        return None
+    shared = [name for name, pin_list in sorted(graph.pins_by_net.items())
+              if name not in graph.rails and graph.styles.get(name) != "power"
+              and any(graph.block_of.get(r) == fork for r, _p in pin_list)
+              and any(graph.block_of.get(r) in far for r, _p in pin_list)
+              and any(graph.block_of.get(r) in near for r, _p in pin_list)]
+    if not shared:
+        return None
+    pins = graph.pins_by_net[shared[0]]
+    mine = [ref for ref in graph.chains[fork] if any(r == ref for r, _p in pins)]
+    theirs = [ref for b in far for ref in graph.chains[b] if any(r == ref for r, _p in pins)]
+    if not mine or not theirs:
+        return None
+    new_rows = list(rows)
+    new_rows[at] = (*head, *near)
+    new_rows[far_at] = tuple(far)
+    return SiblingJoin(tuple(new_rows), at, far_at, mine[-1], theirs[0])
+
+
 def edge_joins(symbols: Sequence[PlacedSymbol], nets: Sequence[Connection], roles) -> list[Finding]:
     """Rule 3: the edge groups to stand at an end of the line, each with its end, the line part it joins (whose chain
     row carries the line) and its own part on the joining net.  A finding with no line part (a group joined only to a
