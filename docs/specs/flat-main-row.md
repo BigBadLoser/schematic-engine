@@ -325,6 +325,27 @@ current.
    two ends): draw such a chain rail as power symbols, as the person does, rather than a wire across the sheet? It is a
    supply-backbone question (a chain rail whose pins lie at both ends of a line is not a backbone). *Recommend yes*, as a
    separate small step in that strand.
+
+   *As built (2026-12-12, branch `rail-symbols`, `KICAD_AI_RAIL_SYMBOLS=1`, off by default).* pmod's +HV and -HV are
+   signals in the engine's input (the person's +HV/-HV symbols are a project library's, which the corpus converter does
+   not read as power), so "power symbols" here is the engine's equivalent for a named signal drawn without a wire: a
+   local label on a stub at each pin (`style="label"`, `routing="label"`, a mechanism that already existed end to end).
+   The test (`ladder_lines.back_runs`) is structural: a net drawn as a wire, no rail, every part it touches on one line
+   (`plan_lines`: a `Line`'s groups left to right, else one placed group) or hung on that very net, touching exactly two
+   line parts, one a one-sided part (a connector) at the line's first or last place, and the other part's pin on it facing
+   away from that end. Such a wire leaves its pin away from the connector and must turn back over that part and all
+   between. A passthrough between two end jacks (their pins face each other), a chain net and a net that leaves the line
+   are not selected. On the 14 fixtures, four variants each, it selects pmod_hv's +HV and -HV and nothing else.
+   The sandbox (`sbx/ladder.py`, `_placements`) plans once, and when the rule fires plans again with those nets as labels;
+   the placement file's `"label_nets"` tells the build (`scripts/schematic_direct_smoke.py`) to draw them with
+   `routing="label"`. `ladder_solve.py` and `ladder_plan.py` are untouched, so every other sheet keeps its solver cache.
+   Gate with the switch on: the 12 other building sheets are numerically identical to `expected.json`; pmod_hv
+   246.4 mm / 9 corners / 2 crossings / 2 fallback nets to 137.2 / 6 / 2 / 0, no throughs, shorts or field collisions;
+   body box 101.6 × 18.8 to 90.2 × 19.6 mm (aspect 5.41 to 4.61; the person's 7.19). The +HV wire over the row and the
+   -HV U under the converter are gone. What is worse or still unlike the person's: the output capacitors C13 and C12,
+   hung on +HV and -HV, are no longer held at the converter's pins (the solver gives a hang on a net without a wire no
+   pull toward its host, item 6 of 1.1): C13 stands under J7 at the left end and C12 beside J5; the sheet is narrower,
+   so its aspect falls. Switch off: the gate equals `expected.json`.
 6. **Order of work:** steps 1 to 3 now (planner only, parallel to `flat-prices`), step 4 after `flat-prices` is decided?
    *Recommend yes.*
 

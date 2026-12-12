@@ -516,3 +516,84 @@ def edge_joins(symbols: Sequence[PlacedSymbol], nets: Sequence[Connection], role
     row carries the line) and its own part on the joining net.  A finding with no line part (a group joined only to a
     part that is on no chain) is left out."""
     return [found for found in line_report(symbols, nets, roles).fired(3) if found.line_part and found.edge_part]
+
+
+# ---------------------------------------------------------------------------------------------------------------------
+# owner question 5: a net that runs back against a line is drawn without a wire (docs/specs/flat-main-row.md)
+
+RAIL_SYMBOLS_ENV = "KICAD_AI_RAIL_SYMBOLS"     # "1": such a net is drawn with a label at each pin (off by default)
+
+
+def rail_symbols_on() -> bool:
+    import os
+    return os.environ.get(RAIL_SYMBOLS_ENV, "").strip() == "1"
+
+
+def plan_lines(plan) -> list[tuple[str, ...]]:
+    """Each line of ``plan`` as its chain parts, left to right: a ``Line``'s groups in order (each group's chain parts in
+    the order of ``Plan.sequence``), then every placed group that is in no line, on its own."""
+    groups = [tuple(group) for group in plan.sequence]
+    used: set[tuple[str, ...]] = set()
+    found: list[tuple[str, ...]] = []
+    for line in plan.lines:
+        order: list[str] = []
+        for parts in line.parts:
+            for group in groups:
+                if group not in used and set(group) <= set(parts):
+                    order.extend(group)
+                    used.add(group)
+        if order:
+            found.append(tuple(order))
+    found += [group for group in groups if group not in used]
+    return found
+
+
+def back_runs(plan, symbols: Sequence[PlacedSymbol], nets: Sequence[Connection], roles) -> tuple[str, ...]:
+    """The nets of ``plan`` whose wire would run back against a line: drawn with a label at each pin instead.
+
+    A net qualifies when (1) it is drawn as a wire and is no rail; (2) every part it touches is a part of one line
+    (``plan_lines``) or a part hung on this very net; (3) it touches exactly two of the line's parts, one of them a
+    one-sided part (a connector) standing at an end of the line; and (4) the other part's pin on it faces away from that
+    end (a pin facing right when the connector is the line's first part, left when it is the last).  Such a wire leaves
+    its pin away from the connector and has to turn back over that part, and every part between, to reach the line's
+    end: it runs against the line's left-to-right order.  A net between the two ends whose pins face each other (a
+    passthrough from an input jack to an output jack) does not qualify; neither does a chain net (consecutive parts,
+    facing pins) nor a net that leaves the line."""
+    by_ref = {symbol.reference: symbol for symbol in symbols}
+    hung = {(hang.reference, hang.wire) for hang in plan.hangs}
+    rails = set(getattr(roles, "rails", {}) or {})
+    found: set[str] = set()
+    for line in plan_lines(plan):
+        if len(line) < 2:
+            continue
+        index = {ref: i for i, ref in enumerate(line)}
+        ends = {ref: (1.0 if i == 0 else -1.0) for i, ref in ((0, line[0]), (len(line) - 1, line[-1]))
+                if ref in by_ref and _is_one_sided(by_ref[ref])}
+        for net in nets:
+            if net.style != "wire" or net.net in rails or net.net in found:
+                continue
+            if any(ref not in index and (ref, net.net) not in hung for ref, _pin in net.pins):
+                continue
+            on_line = sorted({ref for ref, _pin in net.pins if ref in index}, key=index.get)
+            if len(on_line) != 2:
+                continue
+            for end, toward in ends.items():
+                if end not in on_line:
+                    continue
+                other = next(ref for ref in on_line if ref != end)
+                orientation = plan.orientations.get(other)
+                geometry = by_ref[other].geometry.get(orientation) if orientation is not None else None
+                if geometry is None:
+                    continue
+                if any(pin in geometry.pins and geometry.pins[pin].normal[0] * toward > .5
+                       for ref, pin in net.pins if ref == other):
+                    found.add(net.net)
+    return tuple(sorted(found))
+
+
+def without_wire(nets: Sequence[Connection], names) -> list[Connection]:
+    """``nets`` with every net in ``names`` drawn with a label at each pin (``style="label"``): no wire, a stub per pin.
+    The other nets are returned as they are."""
+    from dataclasses import replace
+    chosen = set(names)
+    return [replace(net, style="label", facing=None) if net.net in chosen else net for net in nets]
