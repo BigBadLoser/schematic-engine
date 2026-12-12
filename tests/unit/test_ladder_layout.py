@@ -1,8 +1,10 @@
 """Rules for the pure ladder placer, using only hand-made role and geometry fixtures."""
 from __future__ import annotations
 
+import os
 import random
 import unittest
+from unittest import mock
 from dataclasses import dataclass, replace
 
 from backend.schematic.orientation import Orientation
@@ -979,7 +981,8 @@ class LadderBlockPlanTests(unittest.TestCase):
 
     def test_blocks_without_an_interface_net_stack_and_the_shared_source_stays_on_the_first_row(self):
         symbols, nets, roles = self.parallel_toy()
-        result = ladder_layout(symbols, nets, roles, text_widths={}, gap_mm=2.54)
+        with mock.patch.dict(os.environ, {"KICAD_AI_FLAT_SIBLINGS": "0"}):     # rule 4 puts such branches side by side
+            result = ladder_layout(symbols, nets, roles, text_widths={}, gap_mm=2.54)
         by_ref = {s.reference: s for s in symbols}
         first = [extent(by_ref[ref], result) for ref in ("S", "A1", "A2")]
         second = [extent(by_ref[ref], result) for ref in ("B1", "B2")]

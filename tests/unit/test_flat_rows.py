@@ -23,7 +23,7 @@ from backend.schematic.placement_refinement import Connection, OrientedGeometry,
 ROOT = Path(__file__).resolve().parents[2]
 FIXTURES = ROOT / "tests" / "fixtures" / "ladder"
 MAIN_PLANS = ROOT / "tests" / "fixtures" / "flat_rows" / "main_plans.json"
-SWITCHES = ("KICAD_AI_FLAT_RETURNS", "KICAD_AI_FLAT_SPINE", "KICAD_AI_FLAT_LINE")
+SWITCHES = ("KICAD_AI_FLAT_RETURNS", "KICAD_AI_FLAT_SPINE", "KICAD_AI_FLAT_LINE", "KICAD_AI_FLAT_SIBLINGS")
 LEFT, RIGHT, UP, DOWN = (-1.0, 0.0), (1.0, 0.0), (0.0, -1.0), (0.0, 1.0)
 
 
@@ -159,9 +159,9 @@ class MainLineTests(unittest.TestCase):
 
     def test_the_switch_makes_the_heaviest_path_the_first_row(self):
         symbols, nets, roles = forked()
-        with mock.patch.dict(os.environ, {FLAT_SPINE_ENV: "0"}):
+        with mock.patch.dict(os.environ, {FLAT_SPINE_ENV: "0", "KICAD_AI_FLAT_SIBLINGS": "0"}):
             before, _ = plan_and_layout(symbols, nets, roles, text_widths={}, partial=True)
-        with mock.patch.dict(os.environ, {FLAT_SPINE_ENV: "1"}):
+        with mock.patch.dict(os.environ, {FLAT_SPINE_ENV: "1", "KICAD_AI_FLAT_SIBLINGS": "0"}):
             after, _ = plan_and_layout(symbols, nets, roles, text_widths={}, partial=True)
         self.assertEqual(before.sequence, (("RA", "RB1", "RB2"), ("RD1", "RD2", "RD3")))
         self.assertEqual(after.sequence, (("RA", "RD1", "RD2", "RD3"), ("RB1", "RB2")))

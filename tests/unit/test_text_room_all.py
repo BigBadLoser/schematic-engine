@@ -60,8 +60,8 @@ class TextRoomAllTests(unittest.TestCase):
         with mock.patch.dict(os.environ, environ, clear=True):
             return plan_fields(GeometryScene.from_items(tuple(items)))
 
-    def test_off_by_default_the_long_text_stays_on_a_wire(self):
-        for switch in (None, "0", ""):
+    def test_switched_off_the_long_text_stays_on_a_wire(self):
+        for switch in ("0",):
             plan = self.plan(boxed_in_part(), switch)
             self.assertTrue(any(kind != "text" and count for kind, count in plan.collisions_after.items()),
                             (switch, plan.collisions_after))
@@ -85,7 +85,7 @@ class TextRoomAllTests(unittest.TestCase):
             field("R9", K.REFERENCE, "Reference", "R9", 40, -3.81),
             field("R9", K.VALUE, "Value", "10k", 40, 3.81),
         ]
-        off, on = self.plan(boxed_in_part() + neighbour, None), self.plan(boxed_in_part() + neighbour, "1")
+        off, on = self.plan(boxed_in_part() + neighbour, "0"), self.plan(boxed_in_part() + neighbour, None)
         self.assertEqual([m for m in off.moves if m.owner != "U1"], [m for m in on.moves if m.owner != "U1"])
         self.assertNotEqual([m for m in off.moves if m.owner == "U1"], [m for m in on.moves if m.owner == "U1"])
 

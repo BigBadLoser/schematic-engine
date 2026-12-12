@@ -85,13 +85,14 @@ class SiblingJoinTests(unittest.TestCase):
 class SwitchTests(unittest.TestCase):
     def test_off_the_branches_stack_and_on_they_form_one_line(self):
         symbols, nets, roles = fan([3, 2])
-        for setting in ("", "0"):
+        for setting in ("0",):
             with self.subTest(setting=setting):
                 before = plan(symbols, nets, roles, setting)
                 self.assertEqual(before.lines, ())
                 self.assertEqual(before.sequence, (("RS", "Rp1", "Rp2", "Rp3"), ("Rq1", "Rq2")))
-        after = plan(symbols, nets, roles, "1")
-        self.assertEqual(after.sequence, (("RS", "Rq1", "Rq2"), ("Rp1", "Rp2", "Rp3")))
+        for setting in ("", "1"):
+            after = plan(symbols, nets, roles, setting)
+            self.assertEqual(after.sequence, (("RS", "Rq1", "Rq2"), ("Rp1", "Rp2", "Rp3")))
         self.assertEqual(len(after.lines), 1)
         line = after.lines[0]
         self.assertEqual([set(parts) for parts in line.parts], [{"RS", "Rq1", "Rq2"}, {"Rp1", "Rp2", "Rp3"}])

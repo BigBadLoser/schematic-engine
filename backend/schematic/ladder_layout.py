@@ -252,7 +252,7 @@ def ladder_layout(
     chains = {block: chain for block, chain in chains.items() if chain}
     row_blocks, hangs_by_row, lone_blocks, stack_rows = _plan_blocks(by_ref, pins_by_net, roles, chains, spine=spine)
     siblings = None
-    if os.environ.get("KICAD_AI_FLAT_SIBLINGS", "").strip() == "1":     # ladder_lines.FLAT_SIBLINGS_ENV, off by default
+    if os.environ.get("KICAD_AI_FLAT_SIBLINGS", "").strip() != "0":     # ladder_lines.FLAT_SIBLINGS_ENV, "0" turns it off
         from . import ladder_lines
         # rule 4: the shorter of two sibling branches follows the fork on its row, the longer stands beside it
         siblings = ladder_lines.sibling_join(symbols, nets, roles, row_blocks)

@@ -194,7 +194,7 @@ def _candidates(
 
 def text_room_all_enabled() -> bool:
     """Are texts with no place offered the wider places (``KICAD_AI_TEXT_ROOM_ALL=1``)? Off by default."""
-    return os.environ.get(TEXT_ROOM_ALL_ENV, "").strip() == "1"
+    return os.environ.get(TEXT_ROOM_ALL_ENV, "").strip() != "0"
 
 
 def _room_candidates(owner: _Owner, width: float, height: float) -> list[tuple[str, Bounds, float]]:

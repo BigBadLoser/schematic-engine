@@ -75,6 +75,7 @@ def plans_and_models(stems=None, models=True) -> tuple[dict, dict]:
 
 def _switch(value):
     environment = {name: v for name, v in os.environ.items() if name != FLAT_LINE_ENV}
+    environment["KICAD_AI_FLAT_SIBLINGS"] = "0"     # rule 4 has its own tests (test_flat_siblings); the goldens predate it
     if value is not None:
         environment[FLAT_LINE_ENV] = value
     return mock.patch.dict(os.environ, environment, clear=True)

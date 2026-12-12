@@ -1,6 +1,7 @@
 """Reference and value text goes where a reader can read it: not on a wire, a symbol, a pin or another text."""
 from __future__ import annotations
 
+import os
 import tempfile
 import unittest
 from pathlib import Path
@@ -356,9 +357,10 @@ class ContinuationTests(unittest.TestCase):
 
     def test_a_field_with_no_place_at_full_margin_takes_one_clear_of_the_wires_at_a_tighter_margin(self):
         scene = self.hemmed_in()
-        with mock.patch.object(field_placement, "MARGIN_TIGHT_MM", field_placement.MARGIN_MM):
-            strict = plan_fields(scene)
-        relaxed = plan_fields(scene)
+        with mock.patch.dict(os.environ, {"KICAD_AI_TEXT_ROOM_ALL": "0"}):     # the wider places are not this test's subject
+            with mock.patch.object(field_placement, "MARGIN_TIGHT_MM", field_placement.MARGIN_MM):
+                strict = plan_fields(scene)
+            relaxed = plan_fields(scene)
         self.assertGreater(strict.collisions_after.get("wire", 0), 0)
         self.assertEqual(relaxed.collisions_after.get("wire", 0), 0)
         self.assertEqual(sum(relaxed.collisions_after.values()), 0)
