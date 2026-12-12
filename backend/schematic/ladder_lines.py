@@ -8,7 +8,8 @@ behind switches that are on unless set to ``0`` (``hang_returns``, rule 2, ``KIC
 2. a return block (two-pin parts only, entered from a net of the line, leaving into a non-through pin of a line part) hangs;
 3. an edge group (a connector with at most one two-pin part, joined to the line only through fan-out pins or non-through pins)
    stands at an end of the line (``line_end`` says which; ``edge_joins``, ``KICAD_AI_FLAT_LINE``, on unless ``0``);
-4. two sibling branches fed by one net, each a group of today's, never rejoining, stand side by side.
+4. two sibling branches fed by one net, each a group of today's, never rejoining, stand side by side (``sibling_join``,
+   ``KICAD_AI_FLAT_SIBLINGS``, off unless ``1``).
 
 Every rule is stated on roles and graph structure: no circuit, part, reference or net is named anywhere.
 """
@@ -514,11 +515,6 @@ def main_line(symbols: Sequence[PlacedSymbol], nets: Sequence[Connection], roles
 FLAT_SIBLINGS_ENV = "KICAD_AI_FLAT_SIBLINGS"   # "1": rule 4, two short sibling branches stand side by side (step 5)
 
 
-def flat_siblings_on() -> bool:
-    import os
-    return os.environ.get(FLAT_SIBLINGS_ENV, "").strip() == "1"
-
-
 @dataclass(frozen=True)
 class SiblingJoin:
     """Rule 4 as the planner applies it: the groups to draw and the join of the far branch to the line."""
@@ -537,7 +533,7 @@ def sibling_join(symbols: Sequence[PlacedSymbol], nets: Sequence[Connection], ro
 
     Structure required (else ``None`` and the groups stay stacked as today): ``line_report`` finds rule 4 on a fork
     block; one branch is the tail of the fork's group (the blocks after the fork) and the other is a whole group after it;
-    the line (both groups' chain widths plus two gaps) is no wider than ``LINE_WIDTH_MM``.  The near branch is the one
+    the line (both groups' chain widths plus two gaps between them) is no wider than ``LINE_WIDTH_MM``.  The near branch is the one
     with fewer chain parts (ties: the one that follows the fork today).  Nothing is named: only blocks, groups and nets."""
     report = line_report(symbols, nets, roles)
     found = report.fired(4)
@@ -563,7 +559,7 @@ def sibling_join(symbols: Sequence[PlacedSymbol], nets: Sequence[Connection], ro
 
     near, far = (rows[far_at], tail) if parts(rows[far_at]) < parts(tail) else (tail, rows[far_at])
     head = rows[at][:rows[at].index(fork) + 1]
-    width = sum(graph.width(b) for b in (*head, *near, *far)) + 2 * _GAP_MM * 2
+    width = sum(graph.width(b) for b in (*head, *near, *far)) + 2 * _GAP_MM      # two gaps between the two groups
     if width > LINE_WIDTH_MM:
         return None
     shared = [name for name, pin_list in sorted(graph.pins_by_net.items())

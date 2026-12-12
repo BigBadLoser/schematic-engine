@@ -213,7 +213,8 @@ def ladder_layout(
     The blocks are first ordered and sorted into rows (see ``_plan_blocks``); each row is placed on its own by
     ``_place_group`` (the rules for one row are in its docstring) and the rows are then stacked: a row starts below
     the extent of the rows above it plus two gaps, left-aligned with the first (people draw parallel circuits fed by
-    one input as separate groups, not one long row).  A block joined to the rest by rails alone (a supply) stands in
+    one input as separate groups, not one long row; with ``KICAD_AI_FLAT_SIBLINGS=1`` two short branches stand side by side,
+    ``ladder_lines.sibling_join``).  A block joined to the rest by rails alone (a supply) stands in
     a column at the left, above the first row.  A final box check raises ``ValueError`` naming any overlapping pair.
     """
     if gap_mm < 0 or slot_pitch_mm <= 0:
@@ -251,7 +252,7 @@ def ladder_layout(
     chains = {block: chain for block, chain in chains.items() if chain}
     row_blocks, hangs_by_row, lone_blocks, stack_rows = _plan_blocks(by_ref, pins_by_net, roles, chains, spine=spine)
     siblings = None
-    if os.environ.get("KICAD_AI_FLAT_SIBLINGS", "").strip() == "1":
+    if os.environ.get("KICAD_AI_FLAT_SIBLINGS", "").strip() == "1":     # ladder_lines.FLAT_SIBLINGS_ENV, off by default
         from . import ladder_lines
         # rule 4: the shorter of two sibling branches follows the fork on its row, the longer stands beside it
         siblings = ladder_lines.sibling_join(symbols, nets, roles, row_blocks)
