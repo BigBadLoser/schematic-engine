@@ -448,3 +448,41 @@ reference buffer stacked above and the bypass capacitor alone below set it (the 
 right of the converter, level; the long +HV wire from the converter back over the row to J7 is still the dominant fault
 and -HV now makes a U under the converter to J5: both are owner question 5 (rails at both ends drawn as power symbols),
 a separate step. What got worse: wire length on both (tally +140 mm, pmod +33 mm), tally corners 18 to 22.
+
+**Step 5, rule 4 (`KICAD_AI_FLAT_SIBLINGS=1`, off by default; branch `flat-siblings`).** Detection is `line_report`'s
+rule 4 as step 1 wrote it (one net, drawn as a wire, feeds two components of the block graph that never rejoin, each one
+of today's groups). The planner applies it in `ladder_layout.ladder_layout` right after `_plan_blocks`, through
+`ladder_lines.sibling_join`, and reuses rule 3's machinery: the far branch is a joined group at the right end
+(`LayoutRecord.lines`, then `Plan.lines`), placed two gaps right of what is placed, its part on the shared net level with
+the fork's part on it. `ladder_solve.py` and `ladder_plan.py` are untouched; with the switch unset or `0` every plan is
+main's (`test_flat_rows`, `test_flat_lines`, `test_rail_symbols` unchanged; `tests/unit/test_flat_siblings.py`).
+
+**What changed against the definition above, and why.** (1) *Two groups, not three.* "V3 | R2 U1 | C1 Q1 C2" reads as
+three groups, but the fork and the near branch are joined by a chain net (the source's output is the near branch's
+input), so the fork's own row simply continues into the near branch, and only the far branch becomes a group beside it:
+the line is (fork + near) | far. Splitting the fork off as a group of its own would drop the row pins that hold the
+fork and the near branch on one height, for nothing. (2) *Applied on the planner's groups, not on today's greedy rows.*
+`line_report` reads the rows `_plan_blocks` makes without rule 1; the planner's rows can differ (rule 1 reorders them).
+`sibling_join` therefore re-checks the shape on the groups it is given: one branch must be the tail of the fork's group
+(every block after the fork) and the other a whole later group; anything else (a branch split over groups, the fork in
+the middle of other blocks' row with more after it, a stacked group) leaves the plan alone. (3) *The width limit* of
+"when not to join" is applied to the joined line (chain widths of both groups plus two gaps against `LINE_WIDTH_MM`).
+(4) *Which part is level:* the fork's part on the shared net and the far branch's first part on it (the wire that runs
+along the line), not the near branch's last part.
+
+On the 14 fixtures (four variants each, after rules 1 and 2) it fires on `opamp` only: plan `row source#0: V3 R2 U1`,
+`row bjt_stage#1: C2`, `row bjt_stage#0: C1 Q1`, `line: source#0 | bjt_stage#1,bjt_stage#0 (level bjt_stage#0)`.
+
+| demo_opamp | wire mm | corners | crossings | throughs | fields | fallback | body w × h | aspect |
+|---|---|---|---|---|---|---|---|---|
+| main | 233.4 | 5 | 0 | 0 | 0 | 0 | 78.5 × 85.1 | 0.92 |
+| switch on | 315.5 | 8 | 0 | 0 | **1** | 0 | 119.1 × 52.1 | 2.29 |
+
+(KiCad's drawing: 138.2 × 31.8, aspect 4.35.) The sheet now reads left to right on one band: source, op-amp stage, BJT
+stage, as KiCad draws it; the other 12 building sheets are cache hits and numerically identical. What is worse: the
+shared net `in` is drawn by the solver as one trunk over the op-amp stage (above its feedback resistor) with drops to
+the source, R2 and C1, a long loop (+82 mm wire, +3 corners); the person draws that net with a label at C1 instead. One
+field collision: U1's 37 mm value text has no free place beside the op-amp (the BJT stage now stands two gaps to its
+right, the source to its left) and stays over the -5V stub; the solver reserves no room for a part's own text and the
+text-room repair runs only on backbone sheets. Height is still set by the supplies column above the line (the
+block-arrangement item). Switch off: the gate equals `expected.json`.

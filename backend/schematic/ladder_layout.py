@@ -213,7 +213,8 @@ def ladder_layout(
     The blocks are first ordered and sorted into rows (see ``_plan_blocks``); each row is placed on its own by
     ``_place_group`` (the rules for one row are in its docstring) and the rows are then stacked: a row starts below
     the extent of the rows above it plus two gaps, left-aligned with the first (people draw parallel circuits fed by
-    one input as separate groups, not one long row).  A block joined to the rest by rails alone (a supply) stands in
+    one input as separate groups, not one long row; with ``KICAD_AI_FLAT_SIBLINGS=1`` two short branches stand side by side,
+    ``ladder_lines.sibling_join``).  A block joined to the rest by rails alone (a supply) stands in
     a column at the left, above the first row.  A final box check raises ``ValueError`` naming any overlapping pair.
     """
     if gap_mm < 0 or slot_pitch_mm <= 0:
@@ -250,6 +251,22 @@ def ladder_layout(
     chains = {block: tuple(ref for ref in chain if ref not in stack_parts) for block, chain in chains.items()}
     chains = {block: chain for block, chain in chains.items() if chain}
     row_blocks, hangs_by_row, lone_blocks, stack_rows = _plan_blocks(by_ref, pins_by_net, roles, chains, spine=spine)
+    siblings = None
+    if os.environ.get("KICAD_AI_FLAT_SIBLINGS", "").strip() == "1":     # ladder_lines.FLAT_SIBLINGS_ENV, off by default
+        from . import ladder_lines
+        # rule 4: the shorter of two sibling branches follows the fork on its row, the longer stands beside it
+        siblings = ladder_lines.sibling_join(symbols, nets, roles, row_blocks)
+        if siblings is not None and not ({siblings.line_row, siblings.far_row} & set(stack_rows)):
+            moved = {siblings.line_row, siblings.far_row}
+            pooled = {block: item for index in moved for block, item in hangs_by_row[index].items()}
+            row_blocks = [list(row) for row in siblings.rows]
+            owner = {ref: index for index in moved for block in row_blocks[index] for ref in chains[block]}
+            for index in moved:
+                hangs_by_row[index] = {}
+            for block, item in sorted(pooled.items()):
+                hangs_by_row[owner.get(item[0], siblings.line_row)][block] = item
+        else:
+            siblings = None
     group_of: dict[str, int] = {}
     for index, (blocks, hangs) in enumerate(zip(row_blocks, hangs_by_row)):
         for block in (*blocks, *hangs):
@@ -266,6 +283,8 @@ def ladder_layout(
         if (index is not None and partner is not None and partner < index and index not in stack_rows
                 and partner not in stack_rows and partner not in joins and found.edge_part in group_of):
             joins[index] = (partner, found.end, found.line_part, found.edge_part)
+    if siblings is not None and siblings.far_row not in joins and siblings.line_row not in joins:
+        joins[siblings.far_row] = (siblings.line_row, "right", siblings.line_part, siblings.far_part)
 
     lanes = dict(getattr(roles, "lanes", None) or {})
     # a lane belongs to its hub's row: the nets along it and the parts hung on them are placed with the hub
