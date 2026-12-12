@@ -177,8 +177,13 @@ two have fixes waiting, the next two a confirmed plan:
     Known cost: the two output capacitors on those nets stand by the connectors, not at the converter's pins (a part
     hung on a net with no wire gets no pull to its host in the solver).
   - **bitaxe** now fails with "Schematic connectivity gate failed", not the MCP timeout; still the known failure.
-  - **Next:** rule 4 (sibling branches, demo_opamp); the backbone default; hung parts on a label net pulled to
-    their host; the owner's verdict on `flat-prices-2`.
+  - **Rule 4 merged, OFF by default** (`KICAD_AI_FLAT_SIBLINGS=1`; `ladder_lines.sibling_join`, planner only, reuses
+    rule 3's lines). Two sibling branches of one fork stand side by side. Fires on demo_opamp only: 233.4/5/0 to
+    315.5/8/0, body 78.5 x 85.1 to 119.1 x 52.1 (width / height 0.92 to 2.29). Off because it is a demo and it
+    gains 1 field collision (the op-amp's 37 mm value text over its -5V stub) and a loop of the shared input net
+    over the op-amp stage; the owner judges the picture (scratchpad `flat-siblings/`).
+  - **Next:** owner's verdicts on rule 4's demo_opamp and on `flat-prices-2`; the backbone default; room for a
+    part's own long value text outside backbone sheets; hung parts on a label net pulled to their host.
   - Text-room repair after the solve merged 2026-12-11 (see the block below).
 - **State at the end of 2026-12-06** (the gate exits 0, 13 of 14, in the default state). Read this first; it
   supersedes the two blocks below where they differ.
