@@ -12,6 +12,7 @@ is written, and the text is always horizontal.
 """
 from __future__ import annotations
 
+import os
 from collections import defaultdict
 from dataclasses import dataclass, field
 
@@ -48,6 +49,21 @@ SIDE_PREF = 0.4           # vertical parts: Reference on the right 62%; horizont
 SIDE_PREF_ACROSS = 0.2    # horizontal parts: beside the part is the less usual place
 SAME_SIDE_BONUS = 0.5     # Reference and Value share a side on 72% of vertical parts
 _HARD_KINDS = ("wire", "symbol", "text")
+# Room for a text with no place (switch ``KICAD_AI_TEXT_ROOM_ALL=1``, off by default; ``_make_room``). A text whose chosen place
+# still collides after the solve (it lies on a wire, a symbol, a pin, a fixed text or a junction, or on another chosen text:
+# a field collision) had no free place among the places above. It is then offered wider ones: the same four sides, every
+# half grid step from the first ring out to ``ROOM_REACH_MM``, slid along the symbol (above and below: from the text's end
+# 1 mm over the symbol's left end to its start 1 mm over the right end; beside: from a line above the symbol to a line below
+# it), the ``ROOM_KEEP`` cheapest of those clear of everything at the normal margin (its own part's pins included). A place
+# costs its gap from the symbol plus ``ROOM_OFF_AXIS`` of its distance off the symbol's axis, at the usual price per mm, and
+# the side's preference. The texts whose chosen place lies on one of those may move among their own places; every other text
+# keeps its place. The small choice is solved again and taken only with fewer collisions. A sheet with no field collision
+# is unchanged.
+TEXT_ROOM_ALL_ENV = "KICAD_AI_TEXT_ROOM_ALL"
+ROOM_STEP_MM = 0.635
+ROOM_REACH_MM = 10.16
+ROOM_OFF_AXIS = 0.2
+ROOM_KEEP = 24
 FIELD_KINDS = (K.REFERENCE, K.VALUE, K.POWER_TEXT)
 # The solve stops on CP-SAT's deterministic budget (reproducible on any load or machine with one worker), because a
 # wall-clock limit made the chosen positions depend on how busy the machine was; the wall clock is only a safety net.
@@ -176,6 +192,40 @@ def _candidates(
     return out
 
 
+def text_room_all_enabled() -> bool:
+    """Are texts with no place offered the wider places (``KICAD_AI_TEXT_ROOM_ALL=1``)? Off by default."""
+    return os.environ.get(TEXT_ROOM_ALL_ENV, "").strip() == "1"
+
+
+def _room_candidates(owner: _Owner, width: float, height: float) -> list[tuple[str, Bounds, float]]:
+    """(side, box, price before collisions and side) of the wider places for a text with no place: see ``ROOM_REACH_MM``."""
+    box = owner.box
+    cx, cy = (box.left + box.right) / 2, (box.top + box.bottom) / 2
+    out: list[tuple[str, Bounds, float]] = []
+
+    def add(side: str, center_x: float, center_y: float) -> None:
+        text = Bounds(center_x - width / 2, center_y - height / 2, center_x + width / 2, center_y + height / 2)
+        dx = max(0.0, text.left - box.right, box.left - text.right)
+        dy = max(0.0, text.top - box.bottom, box.top - text.bottom)
+        off = abs(center_x - cx) if side in ("N", "S") else abs(center_y - cy)
+        out.append((side, text, COST_PER_MM * ((dx * dx + dy * dy) ** 0.5 + ROOM_OFF_AXIS * off)))
+
+    rings = int(round((ROOM_REACH_MM - GAP_MM) / ROOM_STEP_MM))
+    along = int((box.right - box.left + width - 2.0) / ROOM_STEP_MM)
+    across = int((box.bottom - box.top + 2 * height) / ROOM_STEP_MM)
+    for k in range(rings + 1):
+        gap = GAP_MM + k * ROOM_STEP_MM
+        for j in range(along + 1):
+            x = box.left - width / 2 + 1.0 + j * ROOM_STEP_MM
+            add("N", x, box.top - gap - height / 2)
+            add("S", x, box.bottom + gap + height / 2)
+        for j in range(across + 1):
+            y = box.top - height + j * ROOM_STEP_MM
+            add("E", box.right + gap + width / 2, y)
+            add("W", box.left - gap - width / 2, y)
+    return out
+
+
 def routing_text_obstacles(scene: GeometryScene, tight: bool) -> GeometryScene:
     """The scene a router should treat as obstacles. In a guarded (tight) layout the reference and value of an ordinary
     symbol are dropped: they stand at library defaults and the field placer moves them after routing, so a wire that
@@ -238,10 +288,12 @@ def plan_fields(scene: GeometryScene) -> FieldPlan:
 
     candidates: list[list[tuple[str, Bounds, float, float]]] = []
     partners: dict[str, dict[str, tuple[int, bool]]] = {}
+    shapes: list[tuple[str, _Owner, float, float, dict[str, float]] | None] = []   # for the wider places of a text with no place
     for item in fields:
         owner = owners.get(item.owner)
         if owner is None:
             candidates.append([("KEEP", item.bounds, 0.0, 0.0)])
+            shapes.append(None)
             continue
         name = item.id.rsplit(":field:", 1)[1]
         size = min(item.bounds.right - item.bounds.left, item.bounds.bottom - item.bounds.top)
@@ -270,6 +322,7 @@ def plan_fields(scene: GeometryScene) -> FieldPlan:
                 nudge = {"S": -SIDE_PREF, "E": SIDE_PREF_ACROSS, "W": SIDE_PREF_ACROSS}
             preferred = {side: value + nudge.get(side, 0.0) for side, value in preferred.items()}
             partners.setdefault(item.owner, {})[name] = (len(candidates), pin_vertical)
+        shapes.append((item.owner, owner, width, height, preferred))
         entries: list[tuple[str, Bounds, float, float]] = []
         for side, box, distance in listed:
             if side == "KEEP" and not horizontal:
@@ -325,6 +378,8 @@ def plan_fields(scene: GeometryScene) -> FieldPlan:
         priced[f_index] = relaxed
     chosen, solver_name = _solve_with_continuation(fields, priced, pairs)
     chosen = _clear_of_wires(priced, chosen)
+    if text_room_all_enabled():
+        chosen = _make_room(fields, priced, chosen, pairs, shapes, cost_of)
     moves: list[FieldMove] = []
     after: dict[str, int] = defaultdict(int)
     pair_after = 0
@@ -562,6 +617,58 @@ def _clear_of_wires(priced: list[list[tuple[str, Bounds, float, dict[str, int]]]
         if free:
             chosen[f_index] = min(free, key=lambda c: row[c][2])
     return chosen
+
+
+def _make_room(fields, priced, chosen: list[int], pairs, shapes: list, cost_of) -> list[int]:
+    """``chosen`` with each text the placer left on something (or on another text; both texts are stuck then) given a wider
+    place where one is free (see ``ROOM_REACH_MM``).
+
+    A stuck text's row gains its wider places that are clear of everything at the normal margin (its own pins included),
+    the ``ROOM_KEEP`` cheapest. The texts whose chosen place lies on one of those may move among their own places; every
+    other text keeps the place it was given. That small choice is solved again, and taken only when it leaves fewer
+    collisions than before; else ``chosen`` stands. ``priced`` gains the stuck rows' wider places (appended: indices kept)."""
+    def collides(row, pick):
+        return bool(row[pick][3])
+
+    stuck = {i for i, shape in enumerate(shapes) if shape is not None and collides(priced[i], chosen[i])}
+    boxes = [row[pick][1] for row, pick in zip(priced, chosen)]
+    for a in range(len(boxes)):
+        for b in range(a + 1, len(boxes)):
+            if _overlap(_inflate(boxes[a], MARGIN_MM / 2), boxes[b]):
+                stuck |= {i for i in (a, b) if shapes[i] is not None}
+    stuck = sorted(stuck)
+    if not stuck:
+        return chosen
+    extended = [list(row) for row in priced]
+    free: set[int] = set(stuck)
+    for f_index in stuck:
+        owner_name, owner, width, height, preferred = shapes[f_index]
+        room = []
+        for side, box, base in _room_candidates(owner, width, height):
+            _collision, found = cost_of(box, owner_name, inside=False)
+            if not found:
+                room.append((side, box, base + preferred.get(side, 0.0), {}))
+        room.sort(key=lambda entry: (entry[2], entry[1].top, entry[1].left))
+        room = room[:ROOM_KEEP]
+        extended[f_index] += room
+        for other, row in enumerate(priced):
+            if other not in free and any(_overlap(_inflate(row[chosen[other]][1], MARGIN_MM / 2), box) for _s, box, _c, _f in room):
+                free.add(other)
+    # the texts that may not move keep one place: their chosen one
+    rows = [extended[i] if i in free else [priced[i][chosen[i]]] for i in range(len(priced))]
+    picked, _name = _solve(fields, rows, pairs, hint=[chosen[i] if i in free else 0 for i in range(len(priced))])
+    again = [picked[i] if i in free else chosen[i] for i in range(len(priced))]
+
+    def count(table, choice):
+        boxes = [table[i][c][1] for i, c in enumerate(choice)]
+        total = sum(sum(table[i][c][3].values()) for i, c in enumerate(choice))
+        return total + sum(1 for a in range(len(boxes)) for b in range(a + 1, len(boxes))
+                           if _overlap(_inflate(boxes[a], MARGIN_MM / 2), boxes[b]))
+    if count(extended, again) >= count(priced, chosen):
+        return chosen
+    for i in range(len(priced)):
+        priced[i] = extended[i]
+    return again
 
 
 def _greedy(priced: list[list[tuple[str, Bounds, float, dict[str, int]]]], pairs: list | None = None) -> list[int]:
