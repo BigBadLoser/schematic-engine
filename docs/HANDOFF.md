@@ -188,8 +188,15 @@ two have fixes waiting, the next two a confirmed plan:
     collisions with the wider text places. Known cost: the shared input net loops over the op-amp stage (+82 mm).
     Turned on under the owner's "continue as you think best"; a demo, so the owner may still reverse it.
   - Tests that describe the old behaviour now set the switch to `0` themselves; an unset switch means on.
-  - **Next:** the backbone default (uno 826.8 against 767.0 with it on; bms text placement above); owner's verdict
-    on `flat-prices-2`; hung parts on a label net pulled to their host; block arrangement (tally_timecode height).
+  - **Backbone stays off** (measured on `7c20617`, switch off against on, all 14 sheets; pictures in scratchpad
+    `backbone-decision/`). Five sheets change. piaa_power is clearly better and close to the person's drawing
+    (174.0/8/1 to 174.0/5/0, one row, one +5V wire). bms_supply is worse (185.4/5/0 to 207.0/6/0: since rule 2
+    the off sheet is already one row; on, the output folds under the inductor and a diode's value reads as a
+    capacitor's). pmod_hv is worse (crossings 2 to 3, the gate fails). tally_power (299.7/16/1 to 297.2/14/1,
+    86 to 70 mm tall, but titles and one regulator stray) and uno (767.0/27/5 to 826.8/25/5) are mixed.
+  - **Next:** find what makes the backbone right on piaa and wrong on bms/pmod (a structural test for when to
+    use it), not a global default; owner's verdict on `flat-prices-2`; hung parts on a label net pulled to their
+    host; block arrangement (tally_timecode height).
   - Text-room repair after the solve merged 2026-12-11 (see the block below).
 - **State at the end of 2026-12-06** (the gate exits 0, 13 of 14, in the default state). Read this first; it
   supersedes the two blocks below where they differ.
