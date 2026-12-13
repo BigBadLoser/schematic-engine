@@ -688,12 +688,15 @@ def backbone_rails_on() -> bool:
 def rail_backbones(plan, symbols: Sequence[PlacedSymbol], backbones: Mapping) -> dict:
     """The backbones of ``backbones`` (net -> ``Backbone``) worth one shared wire; the rest keep a symbol on every pin.
 
-    A backbone stays when (1) the line runs along it: two parts standing next to each other on one line of the plan
-    (``plan_lines``: a line's chain parts, left to right) both have a pin on it, so the row is that wire between them;
-    and (2) at least ``BACKBONE_RAIL_HANGS`` two-pin parts that are on no line hang on its wire (``Hang.wire``).  A rail
-    that only ends the line (one line part on it: an output with its capacitors), a rail of a group on its own, and a
-    rail joining two neighbours with at most one part under it are left out.  Stated on the plan's lines and hangs and
-    the parts' pin counts only."""
+    A backbone stays when either
+    (1) the line runs along it: two parts standing next to each other on one line of the plan (``plan_lines``: a
+        line's chain parts, left to right) both have a pin on it, so the row is that wire between them; and at least
+        ``BACKBONE_RAIL_HANGS`` two-pin parts that are on no line hang on its wire (``Hang.wire``); or
+    (2) it is one line part's pin and one two-pin part hung on it from that part, and nothing else (an output with its
+        one capacitor): a wire from the pin straight down, where a symbol on each pin lets the hung part stand anywhere.
+    A rail that only ends the line with several parts on it, a rail of a group on its own, a rail joining two
+    neighbours with at most one part under it and a rail with a one-pin tap are left out.  Stated on the plan's lines
+    and hangs and the parts' pin counts only."""
     if not backbones:
         return {}
     pin_count = {symbol.reference: len(symbol.geometry[symbol.orientation].pins) for symbol in symbols}
@@ -703,9 +706,12 @@ def rail_backbones(plan, symbols: Sequence[PlacedSymbol], backbones: Mapping) ->
     for net, backbone in sorted(backbones.items()):
         refs = {ref for ref, _pin in backbone.pins}
         along = any(a in refs and b in refs for line in lines for a, b in zip(line, line[1:]))
-        hung = {hang.reference for hang in plan.hangs
-                if hang.wire == net and hang.reference not in on_line and pin_count.get(hang.reference) == 2}
-        if along and len(hung) >= BACKBONE_RAIL_HANGS:
+        hangs = [hang for hang in plan.hangs
+                 if hang.wire == net and hang.reference not in on_line and pin_count.get(hang.reference) == 2]
+        if along and len({hang.reference for hang in hangs}) >= BACKBONE_RAIL_HANGS:
+            kept[net] = backbone
+        elif len(backbone.pins) == 2 and len(refs) == 2 and len(hangs) == 1 \
+                and hangs[0].host.rsplit(".", 1)[0] in refs & on_line:
             kept[net] = backbone
     return kept
 

@@ -71,6 +71,19 @@ class RailBackboneTests(unittest.TestCase):
         found = {"r": backbone("A", "B", "C1", "TP1", "C2")}
         self.assertEqual(rail_backbones(plan, [*self.symbols("A", "B", "C1", "C2"), tap], found), {})
 
+    def test_an_output_with_one_part_hung_from_its_pin_stays(self):
+        plan = plan_of([("A", "B")], [("C1", "r")])          # C1 hangs on r from A.1 (``plan_of``'s host)
+        self.assertEqual(set(rail_backbones(plan, self.symbols("A", "B", "C1"), {"r": backbone("A", "C1")})), {"r"})
+
+    def test_an_output_with_a_one_pin_tap_or_a_third_pin_is_left_out(self):
+        tap = layout_tests.part("TP1", {"1": layout_tests.PinGeometry((0.0, 0.0), layout_tests.LEFT)},
+                                (-1.27, -1.27, 1.27, 1.27))
+        plan = plan_of([("A", "B")], [("TP1", "r")])
+        self.assertEqual(rail_backbones(plan, [*self.symbols("A", "B"), tap], {"r": backbone("A", "TP1")}), {})
+        plan = plan_of([("A", "B")], [("C1", "r"), ("C2", "s")])
+        found = {"r": backbone("A", "C1", "C2")}
+        self.assertEqual(rail_backbones(plan, self.symbols("A", "B", "C1", "C2"), found), {})
+
     def test_nothing_in_nothing_out(self):
         self.assertEqual(rail_backbones(plan_of([("A",)]), self.symbols("A"), {}), {})
 
@@ -82,7 +95,7 @@ class FixtureTests(unittest.TestCase):
         # bms_supply's fixture plan predates rule 2 (``hang_returns``): R28 still lies on the row after L2, so the line
         # runs along +3V3 there.  On the sheet rule 2 stands R28 upright under the wire, L2 alone is on +3V3 and the
         # rail is left out (docs/specs/supply-backbone.md, "Backbones per rail, as built", the table).
-        expected = {"piaa_power": {"+5V"}, "bms_supply": {"+3V3"}}
+        expected = {"piaa_power": {"+5V", "+3V3"}, "bms_supply": {"+3V3"}}
         for name in ("bms_supply", "piaa_power", "pmod_hv", "tally_power", "uno_r4_power"):
             fixture = ladder_fixture.load_fixture(FIXTURES / f"{name}.json")
             with self.subTest(name):
@@ -108,7 +121,7 @@ class FixtureTests(unittest.TestCase):
         fixture = ladder_fixture.load_fixture(FIXTURES / "piaa_power.json")
         roles, nets = roles_from_json(fixture.roles), self.unwired(fixture)
         rails, _ = plan_rail_backbones(fixture.symbols, nets, roles, partial=True)
-        self.assertEqual(set(rails.backbones), {"+5V"})
+        self.assertEqual(set(rails.backbones), {"+5V", "+3V3"})
         hung = {h.reference: h.wire for h in rails.hangs}
         self.assertEqual([hung.get(ref) for ref in ("D16", "R32", "C16", "D17")], ["+5V"] * 4)
 
