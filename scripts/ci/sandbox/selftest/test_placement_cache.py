@@ -87,7 +87,8 @@ class RoundTripTests(unittest.TestCase):
 class PlacementsPathTests(unittest.TestCase):
     def solve(self, folder, **environment):
         roles = SimpleNamespace(other=())
-        base = {ladder.SOLVER_ENV: "cpsat", ladder.SEEDS_ENV: "7", "KICAD_AI_LADDER_CACHE": "1"}
+        base = {ladder.SOLVER_ENV: "cpsat", ladder.SEEDS_ENV: "7", "KICAD_AI_LADDER_CACHE": "1",
+                "KICAD_AI_BACKBONE_RAILS": "0"}      # the planner is a stub here: the per-rail filter is not the subject
         base.update(environment)
         with mock.patch.dict(os.environ, base), mock.patch.object(placement_cache, "directory", lambda: Path(folder)), \
                 mock.patch("backend.schematic.ladder_plan.plan_and_layout", return_value=(FIXTURE.plan, {})), \

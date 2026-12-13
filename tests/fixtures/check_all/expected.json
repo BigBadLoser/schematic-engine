@@ -35,8 +35,8 @@
  },
  "corpus_piaa_power": {
   "built": true,
-  "corners": 8,
-  "crossings": 1,
+  "corners": 5,
+  "crossings": 0,
   "field_collisions": 0,
   "netlist": "PASS",
   "shorts": 0,

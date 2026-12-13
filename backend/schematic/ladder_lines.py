@@ -682,7 +682,7 @@ BACKBONE_RAIL_HANGS = 2                          # two-pin parts hung on the rai
 
 def backbone_rails_on() -> bool:
     import os
-    return os.environ.get(BACKBONE_RAILS_ENV, "").strip() == "1"
+    return os.environ.get(BACKBONE_RAILS_ENV, "").strip() != "0"
 
 
 def rail_backbones(plan, symbols: Sequence[PlacedSymbol], backbones: Mapping) -> dict:

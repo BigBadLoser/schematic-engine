@@ -55,7 +55,7 @@ BACKBONE_RAILS_ENV = "KICAD_AI_BACKBONE_RAILS"
 
 
 def backbone_rails_on() -> bool:
-    return os.environ.get(BACKBONE_RAILS_ENV, "").strip() == "1"
+    return os.environ.get(BACKBONE_RAILS_ENV, "").strip() != "0"
 
 
 def backbones_on() -> bool:

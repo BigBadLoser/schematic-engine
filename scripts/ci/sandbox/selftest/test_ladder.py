@@ -267,7 +267,8 @@ class PositionSourceTests(unittest.TestCase):
         self.addCleanup(self.directory.cleanup)
         # these tests stand a stub in for the solver; the wire polish (a second real solve) is not their subject, nor
         # the nets drawn as labels (that step reads the real layout module, which is a stub here)
-        polish_off = mock.patch.dict(os.environ, {"KICAD_AI_WIRE_POLISH": "0", "KICAD_AI_RAIL_SYMBOLS": "0"})
+        polish_off = mock.patch.dict(os.environ, {"KICAD_AI_WIRE_POLISH": "0", "KICAD_AI_RAIL_SYMBOLS": "0",
+                                                   "KICAD_AI_BACKBONE_RAILS": "0"})
         polish_off.start()
         self.addCleanup(polish_off.stop)
         self.folder = Path(self.directory.name)
@@ -353,12 +354,13 @@ class PositionSourceTests(unittest.TestCase):
         self.assertTrue(derive.call_args.kwargs["partial"])
 
     def test_the_backbone_switches_choose_the_planner(self):
-        # no switch: no backbones; KICAD_AI_SUPPLY_BACKBONE=1: every backbone; KICAD_AI_BACKBONE_RAILS=1 (alone or with
-        # the other): only the rails ``ladder_lines.rail_backbones`` keeps
-        cases = [({}, ("all", False)), ({ladder.BACKBONE_ENV: "1"}, ("all", True)),
-                 ({ladder.BACKBONE_RAILS_ENV: "1"}, ("rails", None)),
-                 ({ladder.BACKBONE_ENV: "1", ladder.BACKBONE_RAILS_ENV: "1"}, ("rails", None))]
-        for env, expected in cases:
+        # KICAD_AI_BACKBONE_RAILS is on unless "0": only the rails ``ladder_lines.rail_backbones`` keeps are backbones,
+        # whatever KICAD_AI_SUPPLY_BACKBONE says; with it "0": no backbones, or every backbone with KICAD_AI_SUPPLY_BACKBONE=1
+        cases = [({ladder.BACKBONE_RAILS_ENV: "0"}, ("all", False), False),
+                 ({ladder.BACKBONE_RAILS_ENV: "0", ladder.BACKBONE_ENV: "1"}, ("all", True), True),
+                 ({}, ("rails", None), True), ({ladder.BACKBONE_RAILS_ENV: "1"}, ("rails", None), True),
+                 ({ladder.BACKBONE_ENV: "1"}, ("rails", None), True)]
+        for env, expected, on in cases:
             with self.subTest(env), mock.patch.dict(os.environ, env, clear=False), \
                     mock.patch("backend.schematic.ladder_plan.plan_and_layout",
                                side_effect=lambda *a, **k: ("all", k.get("backbones"))), \
@@ -368,7 +370,7 @@ class PositionSourceTests(unittest.TestCase):
                     if name not in env:
                         os.environ.pop(name, None)
                 self.assertEqual(ladder.plan_and_layout([], [], None, partial=True), expected)
-                self.assertEqual(ladder.backbones_on(), bool(env))
+                self.assertEqual(ladder.backbones_on(), on)
 
     def test_the_heuristic_layout_of_the_plan_is_the_solvers_hint_only_when_asked(self):
         layout, seen = {"U1": Placement((12.7, 5.08), Orientation(0))}, []

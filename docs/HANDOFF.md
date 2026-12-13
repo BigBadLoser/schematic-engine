@@ -194,9 +194,18 @@ two have fixes waiting, the next two a confirmed plan:
     the off sheet is already one row; on, the output folds under the inductor and a diode's value reads as a
     capacitor's). pmod_hv is worse (crossings 2 to 3, the gate fails). tally_power (299.7/16/1 to 297.2/14/1,
     86 to 70 mm tall, but titles and one regulator stray) and uno (767.0/27/5 to 826.8/25/5) are mixed.
-  - **Next:** find what makes the backbone right on piaa and wrong on bms/pmod (a structural test for when to
-    use it), not a global default; owner's verdict on `flat-prices-2`; hung parts on a label net pulled to their
-    host; block arrangement (tally_timecode height).
+  - **Backbone per rail, merged and on by default** (2026-12-13; `KICAD_AI_BACKBONE_RAILS`, `0` turns it off;
+    `ladder_lines.rail_backbones`, planner only). A rail is a backbone when two neighbouring parts of a line both
+    have a pin on it and at least 2 two-pin parts hang on it, or when it has exactly two pins on neighbouring
+    parts. piaa_power 174.0/8/1 to 174.0/5/0 (one row, one +5V wire); every other sheet keeps its switch-off plan
+    and cache key. With this on, `KICAD_AI_SUPPLY_BACKBONE=1` is filtered too; the old unfiltered backbone needs
+    `KICAD_AI_BACKBONE_RAILS=0 KICAD_AI_SUPPLY_BACKBONE=1`. Caveats: the test was fitted on five sheets and one
+    good rail; pmod's and uno's +5V miss it by one hung part; bms is excluded only because rule 2 takes its
+    divider off the row. It says where the engine's backbone helps, not where a person draws a wire (the person
+    wires all eight rails; the test keeps three).
+  - **Next:** owner's verdict on `flat-prices-2`; why the backbone is worse than symbols on rails the person
+    wires (bms output, uno +5V); hung parts on a label net pulled to their host; block arrangement
+    (tally_timecode height).
   - Text-room repair after the solve merged 2026-12-11 (see the block below).
 - **State at the end of 2026-12-06** (the gate exits 0, 13 of 14, in the default state). Read this first; it
   supersedes the two blocks below where they differ.
