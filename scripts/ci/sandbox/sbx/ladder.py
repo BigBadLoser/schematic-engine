@@ -49,8 +49,28 @@ BACKBONE_ENV = "KICAD_AI_SUPPLY_BACKBONE"
 RAIL_SYMBOLS_ENV = "KICAD_AI_RAIL_SYMBOLS"
 
 
+# "1": backbones on, but only on the rails ``ladder_lines.rail_backbones`` keeps (a rail the line runs along, with parts
+# hung on it); implies the backbone machinery without ``KICAD_AI_SUPPLY_BACKBONE``. Off by default.
+BACKBONE_RAILS_ENV = "KICAD_AI_BACKBONE_RAILS"
+
+
+def backbone_rails_on() -> bool:
+    return os.environ.get(BACKBONE_RAILS_ENV, "").strip() == "1"
+
+
 def backbones_on() -> bool:
-    return os.environ.get(BACKBONE_ENV, "") == "1"
+    return os.environ.get(BACKBONE_ENV, "") == "1" or backbone_rails_on()
+
+
+def plan_and_layout(widened: list[Any], nets: list[Any], roles: Any, **options: Any) -> tuple[Any, Any]:
+    """``ladder_plan.plan_and_layout`` under the backbone switches: with ``KICAD_AI_BACKBONE_RAILS=1`` only the rails
+    ``ladder_lines.rail_backbones`` keeps are backbones (``ladder_lines.plan_rail_backbones``); else every backbone
+    when ``KICAD_AI_SUPPLY_BACKBONE=1``, none otherwise."""
+    if backbone_rails_on():
+        from backend.schematic.ladder_lines import plan_rail_backbones
+        return plan_rail_backbones(widened, nets, roles, **options)
+    from backend.schematic import ladder_plan
+    return ladder_plan.plan_and_layout(widened, nets, roles, backbones=backbones_on(), **options)
 
 
 # The pin of each backbone's one symbol (net -> "U9.4") of the plan ``_placements`` last made; the placement file carries it
@@ -288,10 +308,8 @@ def _placements(widened: list[Any], nets: list[Any], intent: Any, roles: Any,
             ladder_solve = importlib.import_module("backend.schematic.ladder_solve")
         except ImportError as error:
             raise RuntimeError(f"{SOLVER_ENV}=cpsat needs backend/schematic/ladder_solve.py: {error}") from error
-        from backend.schematic.ladder_plan import plan_and_layout
         # partial: a hung part the heuristic finds no slot for stays in the plan (the solver places it)
-        plan, heuristic = plan_and_layout(widened, nets, roles, text_widths=text_widths(intent), partial=True,
-                                          backbones=backbones_on())
+        plan, heuristic = plan_and_layout(widened, nets, roles, text_widths=text_widths(intent), partial=True)
         _LABEL_NETS.clear()
         if os.environ.get(RAIL_SYMBOLS_ENV, "").strip() != "0":
             from backend.schematic import ladder_lines
@@ -299,8 +317,7 @@ def _placements(widened: list[Any], nets: list[Any], intent: Any, roles: Any,
             back = ladder_lines.back_runs(plan, widened, nets, roles)
             if back:
                 nets = ladder_lines.without_wire(nets, back)
-                plan, heuristic = plan_and_layout(widened, nets, roles, text_widths=text_widths(intent), partial=True,
-                                                  backbones=backbones_on())
+                plan, heuristic = plan_and_layout(widened, nets, roles, text_widths=text_widths(intent), partial=True)
                 _LABEL_NETS.extend(back)
         _BACKBONE_SYMBOL_PINS.clear()
         if plan.backbones:
@@ -859,13 +876,12 @@ def fixture_document(
     """The fixture document for a circuit: the plan the heuristic placer follows, every symbol in every orientation, the nets,
     and the heuristic's placement as the baseline. Raises what ``ladder_layout`` raises when it cannot place the circuit."""
     from backend.schematic import ladder_fixture
-    from backend.schematic.ladder_plan import plan_and_layout
 
     widened = all_orientations(symbols)
     intent = expand_for(symbols, intent)
     roles = roles_for(symbols, intent)
     widths = text_widths(intent)
-    plan, placed = plan_and_layout(widened, nets, roles, text_widths=widths, partial=True, backbones=backbones_on())
+    plan, placed = plan_and_layout(widened, nets, roles, text_widths=widths, partial=True)
     if plan.backbones:
         from backend.schematic.ladder_plan import wired_nets
         nets = wired_nets(plan, nets)

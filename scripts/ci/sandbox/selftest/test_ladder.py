@@ -352,6 +352,24 @@ class PositionSourceTests(unittest.TestCase):
         # a hung part the heuristic finds no slot for stays in the plan for the solver to place
         self.assertTrue(derive.call_args.kwargs["partial"])
 
+    def test_the_backbone_switches_choose_the_planner(self):
+        # no switch: no backbones; KICAD_AI_SUPPLY_BACKBONE=1: every backbone; KICAD_AI_BACKBONE_RAILS=1 (alone or with
+        # the other): only the rails ``ladder_lines.rail_backbones`` keeps
+        cases = [({}, ("all", False)), ({ladder.BACKBONE_ENV: "1"}, ("all", True)),
+                 ({ladder.BACKBONE_RAILS_ENV: "1"}, ("rails", None)),
+                 ({ladder.BACKBONE_ENV: "1", ladder.BACKBONE_RAILS_ENV: "1"}, ("rails", None))]
+        for env, expected in cases:
+            with self.subTest(env), mock.patch.dict(os.environ, env, clear=False), \
+                    mock.patch("backend.schematic.ladder_plan.plan_and_layout",
+                               side_effect=lambda *a, **k: ("all", k.get("backbones"))), \
+                    mock.patch("backend.schematic.ladder_lines.plan_rail_backbones",
+                               side_effect=lambda *a, **k: ("rails", None)):
+                for name in (ladder.BACKBONE_ENV, ladder.BACKBONE_RAILS_ENV):
+                    if name not in env:
+                        os.environ.pop(name, None)
+                self.assertEqual(ladder.plan_and_layout([], [], None, partial=True), expected)
+                self.assertEqual(ladder.backbones_on(), bool(env))
+
     def test_the_heuristic_layout_of_the_plan_is_the_solvers_hint_only_when_asked(self):
         layout, seen = {"U1": Placement((12.7, 5.08), Orientation(0))}, []
 
