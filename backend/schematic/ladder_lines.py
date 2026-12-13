@@ -666,3 +666,78 @@ def without_wire(nets: Sequence[Connection], names) -> list[Connection]:
     from dataclasses import replace
     chosen = set(names)
     return [replace(net, style="label", facing=None) if net.net in chosen else net for net in nets]
+
+
+# ---------------------------------------------------------------------------------------------------------------------
+# backbones per rail (docs/specs/supply-backbone.md, "Backbones per rail, as built", 2026-12-13)
+#
+# The supply backbone as one global switch made piaa_power better and bms_supply and pmod_hv worse. This keeps a backbone
+# only on a rail the line runs along and that carries several hung parts. It lives here, not in ``ladder_plan.py``, because
+# that file's source is part of the solver cache key: editing it re-solves every sheet, and a sheet the filter leaves
+# with no backbone must give the very plan (and cache key) of the switch off.
+
+BACKBONE_RAILS_ENV = "KICAD_AI_BACKBONE_RAILS"   # "1": backbones on, only for the rails ``rail_backbones`` keeps
+BACKBONE_RAIL_HANGS = 2                          # two-pin parts hung on the rail's wire, off the line, at least
+
+
+def backbone_rails_on() -> bool:
+    import os
+    return os.environ.get(BACKBONE_RAILS_ENV, "").strip() == "1"
+
+
+def rail_backbones(plan, symbols: Sequence[PlacedSymbol], backbones: Mapping) -> dict:
+    """The backbones of ``backbones`` (net -> ``Backbone``) worth one shared wire; the rest keep a symbol on every pin.
+
+    A backbone stays when (1) the line runs along it: two parts standing next to each other on one line of the plan
+    (``plan_lines``: a line's chain parts, left to right) both have a pin on it, so the row is that wire between them;
+    and (2) at least ``BACKBONE_RAIL_HANGS`` two-pin parts that are on no line hang on its wire (``Hang.wire``).  A rail
+    that only ends the line (one line part on it: an output with its capacitors), a rail of a group on its own, and a
+    rail joining two neighbours with at most one part under it are left out.  Stated on the plan's lines and hangs and
+    the parts' pin counts only."""
+    if not backbones:
+        return {}
+    pin_count = {symbol.reference: len(symbol.geometry[symbol.orientation].pins) for symbol in symbols}
+    lines = plan_lines(plan)
+    on_line = {ref for line in lines for ref in line}
+    kept = {}
+    for net, backbone in sorted(backbones.items()):
+        refs = {ref for ref, _pin in backbone.pins}
+        along = any(a in refs and b in refs for line in lines for a, b in zip(line, line[1:]))
+        hung = {hang.reference for hang in plan.hangs
+                if hang.wire == net and hang.reference not in on_line and pin_count.get(hang.reference) == 2}
+        if along and len(hung) >= BACKBONE_RAIL_HANGS:
+            kept[net] = backbone
+    return kept
+
+
+def plan_rail_backbones(symbols: Sequence[PlacedSymbol], nets: Sequence[Connection], roles, *,
+                        text_widths: Mapping[str, float] | None = None, gap_mm: float = 2.54,
+                        slot_pitch_mm: float = 7.62, partial: bool = False):
+    """``ladder_plan.plan_and_layout(..., backbones=True)`` with only the backbones ``rail_backbones`` keeps, at both of
+    its steps (the first plan, and the plan again once the blocks that only feed or load a kept backbone hang from it).
+    With none kept it returns ``plan_and_layout(..., backbones=False)``'s plan and placements, the very same objects."""
+    from dataclasses import replace
+    from .ladder_layout import ladder_layout
+    from .ladder_plan import LayoutRecord, hang_from_backbones, plan_from_record, supply_backbones
+
+    widths = text_widths or {}
+    record = LayoutRecord(partial=partial)
+    placements = ladder_layout(symbols, nets, roles, text_widths=widths, gap_mm=gap_mm, slot_pitch_mm=slot_pitch_mm,
+                               record=record)
+    plan = plan_from_record(record, symbols, nets)
+    found = rail_backbones(plan, symbols, supply_backbones(plan, symbols, nets, roles))
+    if not found:
+        return plan, placements
+    hung = hang_from_backbones(roles, symbols, nets, found)
+    if hung is not roles:
+        try:
+            record = LayoutRecord(partial=partial)
+            again = ladder_layout(symbols, nets, hung, text_widths=widths, gap_mm=gap_mm, slot_pitch_mm=slot_pitch_mm,
+                                  record=record)
+            replan = plan_from_record(record, symbols, nets)
+            refound = rail_backbones(replan, symbols, supply_backbones(replan, symbols, nets, hung))
+        except ValueError:
+            refound = {}
+        if set(found) <= set(refound):
+            plan, placements, found = replan, again, refound
+    return replace(plan, backbones=found), placements
