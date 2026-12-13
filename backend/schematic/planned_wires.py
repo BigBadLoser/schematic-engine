@@ -90,10 +90,14 @@ def backbone_symbol_pins(backbones: Mapping[str, Any] | None) -> dict[str, str]:
 
 def nets_for_drawing(document: Mapping[str, Any]) -> dict[str, dict[str, Any]]:
     """A placement file's planned wires, per net: ``{"tips": {token: (x, y)}, "routes": [[(x, y), ...], ...]}``; a supply
-    backbone (``"backbones"``: net to the pin of its one symbol) also has ``"symbol_pin"``."""
+    backbone (``"backbones"``: net to the pin of its one symbol) also has ``"symbol_pin"``, and a label net's short wire to
+    its host pin (``"label_hosts"``) has ``"label_host"``: its pin tokens, the host pin first."""
     wires = document.get("wires") or {}
     tips = document.get("wire_tips") or {}
     symbol_pins = document.get("backbones") or {}
+    # a label net whose host pin and hung parts stay one short wire (``ladder_lines.label_hosts``): its planned wire joins
+    # those pins only, and the build labels the rest (``DirectWorkflow._draw_planned_wires``)
+    label_hosts = document.get("label_hosts") or {}
     found: dict[str, dict[str, Any]] = {}
     for net, routes in wires.items():
         if net not in tips:
@@ -102,6 +106,7 @@ def nets_for_drawing(document: Mapping[str, Any]) -> dict[str, dict[str, Any]]:
             "tips": {token: (float(p[0]), float(p[1])) for token, p in tips[net].items()},
             "routes": [[(float(x), float(y)) for x, y in route["points"]] for route in routes],
             **({"symbol_pin": str(symbol_pins[net])} if net in symbol_pins else {}),
+            **({"label_host": [str(token) for token in label_hosts[net]]} if net in label_hosts else {}),
         }
     return found
 

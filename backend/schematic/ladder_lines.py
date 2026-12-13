@@ -669,6 +669,71 @@ def without_wire(nets: Sequence[Connection], names) -> list[Connection]:
 
 
 # ---------------------------------------------------------------------------------------------------------------------
+# a part hung on a label net stands at its host's pin, joined by a short wire (docs/specs/flat-main-row.md, question 5)
+#
+# A net drawn with a label at each pin has no wire, so nothing pulls a part hung on it toward the pin it serves. With the
+# switch on, the host pin and the parts hung on the net stay one wired group (one short wire, carrying one label); only the
+# far pins get a label each. Both pieces carry the net's name, so the sheet's netlist is the same.
+
+LABEL_HOSTS_ENV = "KICAD_AI_LABEL_HOSTS"     # a part hung on a label net is wired to its host pin; "0" turns it off
+LABEL_PART_SUFFIX = " (labels)"              # the solver's name for a label net's far pins (never drawn under this name)
+
+
+def label_hosts_on() -> bool:
+    import os
+    return os.environ.get(LABEL_HOSTS_ENV, "").strip() != "0"
+
+
+def label_hosts(plan, symbols: Sequence[PlacedSymbol], nets: Sequence[Connection], names) -> dict[str, tuple]:
+    """For each net of ``names`` (drawn with labels), the pins that stay one short wire: the host pin first, then the pins
+    on the net of the parts hung on it.
+
+    The host is the plan's own: every ``Hang`` on the net (``Hang.wire``) names the pin it serves (``Hang.host``). A net
+    qualifies when (1) all its hung parts serve one and the same pin; (2) that pin is on the net and its part is not hung
+    on the net itself and is not a one-sided part (a connector: the line's end, where the far labels are); (3) at least one
+    of the net's pins is left for a label (else the net is simply a wire). Stated on the plan's hangs and the parts' pin
+    sides only; a net with no hung part is not in the result."""
+    by_ref = {symbol.reference: symbol for symbol in symbols}
+    by_net = {net.net: net for net in nets}
+    found: dict[str, tuple] = {}
+    for name in sorted(set(names)):
+        net = by_net.get(name)
+        hangs = [hang for hang in plan.hangs if hang.wire == name]
+        if net is None or not hangs:
+            continue
+        hosts = {hang.host for hang in hangs}
+        if len(hosts) != 1:
+            continue
+        reference, _, pin = next(iter(hosts)).rpartition(".")
+        hung = {hang.reference for hang in hangs}
+        if (reference, pin) not in net.pins or reference in hung:
+            continue
+        if reference not in by_ref or _is_one_sided(by_ref[reference]):
+            continue
+        group = ((reference, pin), *(p for p in net.pins if p[0] in hung))      # the host pin first
+        if len(group) < 2 or len(group) >= len(net.pins):
+            continue
+        found[name] = group
+    return found
+
+
+def split_label_hosts(nets: Sequence[Connection], groups: Mapping[str, tuple]) -> list[Connection]:
+    """``nets`` with each net of ``groups`` (``label_hosts``) cut in two: its group as a wire under the net's own name,
+    and its other pins as a label net (``LABEL_PART_SUFFIX`` added to the name, since the solver keys nets by name)."""
+    from dataclasses import replace
+    out: list[Connection] = []
+    for net in nets:
+        group = groups.get(net.net)
+        if not group:
+            out.append(net)
+            continue
+        out.append(replace(net, pins=tuple(group), style="wire", facing=None))
+        rest = tuple(p for p in net.pins if p not in set(group))
+        out.append(replace(net, net=net.net + LABEL_PART_SUFFIX, pins=rest, style="label", facing=None))
+    return out
+
+
+# ---------------------------------------------------------------------------------------------------------------------
 # backbones per rail (docs/specs/supply-backbone.md, "Backbones per rail, as built", 2026-12-13)
 #
 # The supply backbone as one global switch made piaa_power better and bms_supply and pmod_hv worse. This keeps a backbone

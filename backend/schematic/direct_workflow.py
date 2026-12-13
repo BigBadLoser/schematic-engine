@@ -519,10 +519,18 @@ class DirectWorkflow:
             # A supply the solver drew as one wire (a backbone: ``symbol_pin`` names where its one symbol goes) is a wire
             # net here; every other supply and every ground keeps its power symbols.
             backbone = net.kind == "power" and plan is not None and bool(plan.get("symbol_pin"))
-            if (net.kind in {"power", "ground"} and not backbone) or labelled(net) or len(net.endpoints) < 2:
+            # A label net whose host pin and hung parts stay one short wire (``"label_host"``, ``ladder_lines.label_hosts``):
+            # that wire is drawn here, from the plan's own pins; its other pins get their labels in the routing below.
+            host_wire = labelled(net) and plan is not None and bool(plan.get("label_host"))
+            if (net.kind in {"power", "ground"} and not backbone) or (labelled(net) and not host_wire) or len(net.endpoints) < 2:
                 continue
             semantic = [e for e in net.endpoints if not _is_authoring_auxiliary(intent, e.reference)]
-            flags_of[net.name] = [e.reference for e in net.endpoints if _is_authoring_auxiliary(intent, e.reference)]
+            if host_wire:
+                semantic = [e for e in semantic if e.token in plan["tips"]]
+                if len(semantic) < 2:
+                    continue
+            flags_of[net.name] = [e.reference for e in net.endpoints
+                                  if _is_authoring_auxiliary(intent, e.reference) and not host_wire]
             hosts_of[net.name] = [e.token for e in semantic]
             if plan is None:
                 sources[net.name] = "fallback:no_plan"
@@ -640,6 +648,17 @@ class DirectWorkflow:
             "reason": "supply_backbone", "symbol_pin": token, "endpoints": [e.token for e in endpoints],
             "power_terminal_policy": "obstacle_aware",
         }
+
+    def _label_host_group(self, net: NetIntent) -> list[str]:
+        """The pin tokens of ``net`` that stay one short wire although the net is drawn with labels (the host pin first,
+        then the parts hung on the net; ``ladder_lines.label_hosts``, ``KICAD_AI_LABEL_HOSTS=1``); empty for any other net.
+        Read from the planned wire the placement file carries (``"label_host"``)."""
+        plan = (getattr(self, "_planned_wires", None) or {}).get(net.name)
+        if not plan or not plan.get("label_host") or net.routing != "label" or net.kind in {"power", "ground"}:
+            return []
+        tokens = {e.token for e in net.endpoints}
+        group = [str(token) for token in plan["label_host"] if token in tokens and token in plan["tips"]]
+        return group if 2 <= len(group) < len(tokens) else []
 
     def _sheet_has_hub(self, root: Path, schematic_file: Path, intent: SchematicIntent, labelled: Any) -> bool:
         """Does the sheet have a hub (``hub_groups``), from the pin counts the server reports? Asked only when a label net
@@ -1060,6 +1079,15 @@ class DirectWorkflow:
                 if net.name in one_label:     # a cut net with several pins inside: wired inside, its one label is drawn
                     reason = "cut_net_wired_inside_one_label"
                     wire_net(net, [e for e in endpoints if not _is_authoring_auxiliary(intent, e.reference)])
+            elif selected == "label" and self._label_host_group(net):
+                # a label net whose hung parts stay wired to their host pin: the far pins get a label each, the short
+                # wire (planned, else the router's) carries one label of its own (``_write_names_and_captions``, else
+                # ``_label_host_pins``)
+                group = self._label_host_group(net)
+                reason = "label_host_wire"
+                label_net(net, [e for e in endpoints if e.token not in group])
+                if (plan_sources or {}).get(net.name) != "solver_plan":
+                    wire_net(net, [e for e in endpoints if e.token in group])
             elif selected == "label":
                 label_net(net, endpoints)
             elif source != "solver_plan":
@@ -1460,6 +1488,7 @@ class DirectWorkflow:
         it ignores are about to move). The block captions are written last, over the placed fields.
         """
         self._write_names_and_captions(root, schematic_file, intent, "names")
+        self._label_host_pins(root, schematic_file, intent)
         scene, _coverage = measured_scene_from_kicad(schematic_file)
         plan = plan_fields(scene)
         if plan.moves:
@@ -1479,6 +1508,22 @@ class DirectWorkflow:
         )
         self._write_names_and_captions(root, schematic_file, intent, "captions")
         return True
+
+    def _label_host_pins(self, root: Path, schematic_file: Path, intent: SchematicIntent) -> None:
+        """A label net's short wire to its host pin (``_label_host_group``) whose label found no place on the wire (or was
+        not written: the names are off) gets it on a stub at the host pin, so the wire is on its net. Nothing otherwise."""
+        named = set(getattr(self, "_host_wires_named", set()))
+        for net in intent.all_nets:
+            group = self._label_host_group(net)
+            if not group or net.name in named:
+                continue
+            host = next(e for e in net.endpoints if e.token == group[0])
+            result = self._write(
+                root, schematic_file, "sch_add_pin_net_labels",
+                {"connections": [{"reference": host.reference, "pin": host.pin, "net": net.name}],
+                 "label_kind": "local", "clearance_mm": 3.81},
+            )
+            self._assert_authoring_result(f"Label of the host wire of {net.name}", result)
 
     def _write_names_and_captions(
         self, root: Path, schematic_file: Path, intent: SchematicIntent, part: str = "both",
@@ -1553,6 +1598,38 @@ class DirectWorkflow:
             ))
             record["nets"].append({"net": net.name, "point": [x, y], "rotation": rotation})
 
+        # A label net's short wire to its host pin (``_label_host_group``) carries one label, written on that wire: only the
+        # wire pieces that hold the group's pins are its own (the far pins' label stubs are pieces of the same net).
+        host_named: list[str] = []
+        for net in (intent.all_nets if part in ("names", "both") else ()):
+            group = self._label_host_group(net)
+            if not group:
+                continue
+            pieces = {network.by_pin[token] for token in group if token in network.by_pin}
+            own = [wires[sid] for index in pieces for sid in network.components[index].segments if sid in wires]
+            if not own:
+                record["skipped"].append({"net": net.name, "reason": "label host: no wire"})
+                continue
+            own_ids = {i.id for i in own}
+            others = [wire_box(i) for i in wires.values() if i.id not in own_ids]
+            width = text_width_mm(net.name, self.LABEL_TEXT_MM)
+            found = plan_wire_label(
+                net.name, [tuple(map(tuple, i.segment)) for i in own], [*solid, *others, *placed],
+                width, self.LABEL_TEXT_MM,
+            )
+            if found is None:
+                record["skipped"].append({"net": net.name, "reason": "label host: no clear stretch of wire"})
+                continue
+            (x, y), rotation = found
+            label_writes.append({"net": net.name, "x_mm": x, "y_mm": y, "rotation": rotation})
+            vertical = rotation == 90
+            placed.append(Bounds(
+                x - 0.5, y - width if vertical else y - self.LABEL_TEXT_MM,
+                x + self.LABEL_TEXT_MM if vertical else x + width, y + (width / 2 if vertical else 0.5),
+            ))
+            record["nets"].append({"net": net.name, "point": [x, y], "rotation": rotation, "label_host": True})
+            host_named.append(net.name)
+
         text_writes: list[dict[str, Any]] = []
         captions: list[Any] = []
         areas: list[tuple[Any, Any]] = []
@@ -1586,6 +1663,7 @@ class DirectWorkflow:
         try:
             if label_writes:
                 self._write(root, schematic_file, "sch_add_wire_labels", {"labels": label_writes})
+                self._host_wires_named = {*getattr(self, "_host_wires_named", set()), *host_named}
             if text_writes:
                 self._write(root, schematic_file, "sch_add_text", {"items": text_writes})
         except Exception as error:  # the layout stands without its names

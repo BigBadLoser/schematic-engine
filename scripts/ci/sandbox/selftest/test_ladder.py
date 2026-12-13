@@ -499,5 +499,28 @@ class FixtureCommandTests(unittest.TestCase):
         self.assertNotEqual(backend[2].position, placed[2].position)
 
 
+class LabelHostPlumbingTests(unittest.TestCase):
+    """``KICAD_AI_LABEL_HOSTS=1``: the label nets whose hung parts stay wired to their host pin reach the placement file
+    (``label_hosts``), and the planned wires are written against the group's pins (``drawn_nets``)."""
+
+    def setUp(self):
+        saved = dict(ladder._LABEL_HOSTS)
+        self.addCleanup(lambda: (ladder._LABEL_HOSTS.clear(), ladder._LABEL_HOSTS.update(saved)))
+        ladder._LABEL_HOSTS.clear()
+
+    def test_with_no_group_the_nets_and_the_key_are_as_before(self):
+        nets = [Connection("out", (("J1", "2"), ("U1", "7"), ("C1", "2")))]
+        self.assertEqual(ladder.drawn_nets(nets), nets)
+        self.assertEqual(ladder.label_hosts(), {})
+
+    def test_a_group_cuts_its_net_to_the_group_for_the_planned_wire(self):
+        ladder._LABEL_HOSTS.update({"out": (("U1", "7"), ("C1", "2"))})
+        nets = [Connection("out", (("J1", "2"), ("U1", "7"), ("C1", "2"))), Connection("in", (("J1", "1"), ("U1", "2")))]
+        drawn = ladder.drawn_nets(nets)
+        self.assertEqual([(n.net, n.pins) for n in drawn],
+                         [("out", (("U1", "7"), ("C1", "2"))), ("in", (("J1", "1"), ("U1", "2")))])
+        self.assertEqual(ladder.label_hosts(), {"out": ["U1.7", "C1.2"]})
+
+
 if __name__ == "__main__":
     unittest.main()

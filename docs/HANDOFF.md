@@ -203,9 +203,20 @@ two have fixes waiting, the next two a confirmed plan:
     good rail; pmod's and uno's +5V miss it by one hung part; bms is excluded only because rule 2 takes its
     divider off the row. It says where the engine's backbone helps, not where a person draws a wire (the person
     wires all eight rails; the test keeps three).
-  - **Next:** owner's verdict on `flat-prices-2`; why the backbone is worse than symbols on rails the person
-    wires (bms output, uno +5V); hung parts on a label net pulled to their host; block arrangement
-    (tally_timecode height).
+  - **Hung parts on a label net stand at their host, merged and on by default** (2026-12-13;
+    `KICAD_AI_LABEL_HOSTS`, `0` turns it off; `ladder_lines.label_hosts` / `split_label_hosts`, planner and build
+    only). The host pin and the parts hung from it stay a short real wire carrying the net's label; the far pins
+    keep a label each. pmod_hv 137.2/6/2 to 137.2/8/1: both output capacitors at the converter's output pins.
+    No other sheet moves. Weak spot: the -HV label sits on a stub under the converter body.
+  - **Why the backbone loses to symbols on rails the person wires** (diagnosis, no code; scratchpad
+    `backbone-why/report.md`). bms +3V3: the solver leaves the rail's height free and lets hung parts stand on
+    either side of a sideways host pin, so the rail drops 15 mm under the row and folds back under the inductor
+    (`ladder_solve.py` ~801-808, 844-846, 886-887) - needs a solver edit. pmod +5V and uno +5V: the rail is at
+    row height but closed at both ends by line pins, one of which the person splits off with its own symbol -
+    planner-only fix in `rail_backbones` (needs a backbone over a subset of a net's pins). Most of the measured
+    damage on those two is other parts reshuffled by the re-solve, not the rail (not tested).
+  - **Owner said yes (2026-12-13)** to re-running the bend and height prices on current main (pictures before any
+    default), then the two backbone fixes: split off the lone pin (planner), hold the rail on the row (solver).
   - Text-room repair after the solve merged 2026-12-11 (see the block below).
 - **State at the end of 2026-12-06** (the gate exits 0, 13 of 14, in the default state). Read this first; it
   supersedes the two blocks below where they differ.

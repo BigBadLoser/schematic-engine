@@ -346,6 +346,29 @@ current.
    hung on +HV and -HV, are no longer held at the converter's pins (the solver gives a hang on a net without a wire no
    pull toward its host, item 6 of 1.1): C13 stands under J7 at the left end and C12 beside J5; the sheet is narrower,
    so its aspect falls. Switch off: the gate equals `expected.json`.
+
+   *As built, hung parts at their host (2026-12-13, branch `label-hosts`, `KICAD_AI_LABEL_HOSTS=1`, off by default).*
+   A part hung on a net drawn with labels now stands at the pin it serves, joined by a short real wire that carries the
+   net's label; only the far pins get a label each. The host is the plan's own: the plan made with the net as labels
+   still hangs the part from a pin (`Hang.host`), and `ladder_lines.label_hosts` keeps a net when all its hung parts
+   serve one pin, that pin is on the net, its part is not hung on the net and is not a one-sided part (a connector),
+   and at least one pin is left for a label. `split_label_hosts` gives the solver the group (host pin first, then the
+   hung parts' pins) as a wire under the net's name and the far pins as a label net under a derived name (the solver
+   keys nets by name). The plan is not made again: a plan of the cut net loses the join to the end connector and drops
+   that connector's group under the line. Planner and build plumbing only (approach a): `sbx/ladder.py` (`_placements`,
+   `label_hosts`, `drawn_nets`), `sbx/run.py` writes `"label_hosts"` into the placement file and the planned wire
+   against the group's pins, `planned_wires.nets_for_drawing` marks that wire (`"label_host"`), and
+   `DirectWorkflow` draws it although the net is a label net (`_draw_planned_wires`), labels the far pins only, writes
+   one label on the short wire with the net-name placer (`_write_names_and_captions`) and, where no stretch of the wire
+   is clear, on a stub at the host pin (`_label_host_pins`). Both pieces carry the net's name, so the netlist check
+   passes. `ladder_solve.py` and `ladder_plan.py` are untouched; only pmod_hv's solver input changes.
+   On the 14 fixtures (four variants each) it fires on pmod_hv only: C13 on B1's +VOUT, C12 on its -VOUT. Gate with the
+   switch on: the 12 other building sheets are identical (the built `.kicad_sch` files have the same lines as with the
+   switch off); pmod_hv 137.2 mm / 6 corners / 2 crossings to 137.2 / 8 / 1, no throughs, shorts, field collisions or
+   fallback nets. The +HV label stands on C13's wire; -HV's wire (pin to C12, which stands left of the pin) has no clear
+   stretch, so its label is on a stub from the -VOUT pin that turns under the converter. C12's wire crosses the
+   0_VOUT ground wire (the person's drawing has the same crossing). Worse: 2 more corners. Switch off: the gate equals
+   `expected.json`. Pictures: scratchpad `label-hosts/corpus_pmod_hv_human_before_after.png`.
 6. **Order of work:** steps 1 to 3 now (planner only, parallel to `flat-prices`), step 4 after `flat-prices` is decided?
    *Recommend yes.*
 

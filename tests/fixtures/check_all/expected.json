@@ -55,8 +55,8 @@
  },
  "corpus_pmod_hv": {
   "built": true,
-  "corners": 6,
-  "crossings": 2,
+  "corners": 8,
+  "crossings": 1,
   "field_collisions": 0,
   "netlist": "PASS",
   "shorts": 0,

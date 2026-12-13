@@ -92,6 +92,25 @@ def label_nets() -> list[str]:
     return list(_LABEL_NETS)
 
 
+# Of those label nets, the ones whose hung parts stay wired to their host pin (``ladder_lines.label_hosts``,
+# ``KICAD_AI_LABEL_HOSTS=1``): net -> the (reference, pin) pairs of that one short wire. Empty with the switch off.
+_LABEL_HOSTS: dict[str, tuple] = {}
+
+
+def label_hosts() -> dict[str, list[str]]:
+    """The placement file's ``"label_hosts"`` key: per label net, the pin tokens ("B1.7") its short wire joins."""
+    return {net: [f"{ref}.{pin}" for ref, pin in group] for net, group in sorted(_LABEL_HOSTS.items())}
+
+
+def drawn_nets(nets: list[Any]) -> list[Any]:
+    """``nets`` as the solver drew them: a label net with a host group (``label_hosts``) is that group only, so the
+    planned wire's pins (``planned_wires.placement_wires``) are the group's. The nets as given when there is none."""
+    if not _LABEL_HOSTS:
+        return list(nets)
+    from dataclasses import replace
+    return [replace(net, pins=tuple(_LABEL_HOSTS[net.net])) if net.net in _LABEL_HOSTS else net for net in nets]
+
+
 @dataclass
 class LadderResult:
     symbols: list[Any]
@@ -311,6 +330,7 @@ def _placements(widened: list[Any], nets: list[Any], intent: Any, roles: Any,
         # partial: a hung part the heuristic finds no slot for stays in the plan (the solver places it)
         plan, heuristic = plan_and_layout(widened, nets, roles, text_widths=text_widths(intent), partial=True)
         _LABEL_NETS.clear()
+        _LABEL_HOSTS.clear()
         if os.environ.get(RAIL_SYMBOLS_ENV, "").strip() != "0":
             from backend.schematic import ladder_lines
             # a net whose wire would run back against a line is drawn with a label at each pin: planned again without it
@@ -319,6 +339,15 @@ def _placements(widened: list[Any], nets: list[Any], intent: Any, roles: Any,
                 nets = ladder_lines.without_wire(nets, back)
                 plan, heuristic = plan_and_layout(widened, nets, roles, text_widths=text_widths(intent), partial=True)
                 _LABEL_NETS.extend(back)
+                if ladder_lines.label_hosts_on():
+                    # A part hung on such a net stays wired to the pin it serves: the solver is given that short wire. The
+                    # plan stays the one made with the whole net as labels: its hangs already name that pin, and its block
+                    # graph still sees the net join the line's end connector (a plan of the cut net loses that join, and the
+                    # connector's group falls under the line instead of standing at its end).
+                    groups = ladder_lines.label_hosts(plan, widened, nets, back)
+                    if groups:
+                        nets = ladder_lines.split_label_hosts(nets, groups)
+                        _LABEL_HOSTS.update(groups)
         _BACKBONE_SYMBOL_PINS.clear()
         if plan.backbones:
             from backend.schematic.ladder_plan import wired_nets

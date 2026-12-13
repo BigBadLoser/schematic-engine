@@ -159,11 +159,13 @@ def ladder_placement(circuit: dict, fixture: str, margin: float = SHEET_MARGIN_M
     moved, note, wires = ladder.layout_step(engine, nets, intent, roles, fixture)
     if planned is not None:
         from backend.schematic.planned_wires import placement_wires
-        planned.update(placement_wires(moved, nets, wires))
+        planned.update(placement_wires(moved, ladder.drawn_nets(nets), wires))
         if planned and ladder.backbone_symbol_pins():
             planned["backbones"] = ladder.backbone_symbol_pins()
         if planned and ladder.label_nets():
             planned["label_nets"] = ladder.label_nets()
+        if planned and ladder.label_hosts():
+            planned["label_hosts"] = ladder.label_hosts()
     poses = poses_from_symbols(moved, margin)
     layout = {r: {"position": p["position"], "orientation": [p["rotation"], p["mirror"]]} for r, p in sorted(poses.items())}
     return poses, layout, ladder.roles_summary(roles), note
@@ -195,11 +197,13 @@ def corpus_placement(fixture: str, libraries: Path, margin: float = SHEET_MARGIN
     result = ladder.ladder_pose(symbols, nets, built.intent, fixture)
     if planned is not None:
         from backend.schematic.planned_wires import placement_wires
-        planned.update(placement_wires(result.symbols, nets, result.wires))
+        planned.update(placement_wires(result.symbols, ladder.drawn_nets(nets), result.wires))
         if planned and ladder.backbone_symbol_pins():
             planned["backbones"] = ladder.backbone_symbol_pins()
         if planned and ladder.label_nets():
             planned["label_nets"] = ladder.label_nets()
+        if planned and ladder.label_hosts():
+            planned["label_hosts"] = ladder.label_hosts()
     moved = ladder.others_column(result.symbols, result.roles, nets=nets)
     poses = poses_from_symbols(moved, margin)
     layout = {r: {"position": p["position"], "orientation": [p["rotation"], p["mirror"]]} for r, p in sorted(poses.items())}
