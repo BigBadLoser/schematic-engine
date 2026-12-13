@@ -251,3 +251,79 @@ Transistors" and "Bias Filter" move right a few mm; on bms the "Feedback" captio
 above D9's value inside the output filter, away from the feedback divider. A text moved to a wider place is further from
 its part (up to 10 mm) and can stand nearer another part's text (sipm: Q4's value just above "R20"; bms: D9's value beside
 C24). The owner judges the pictures.
+
+## Backbones per rail, as built (2026-12-13, branch `backbone-rails`)
+
+Measured on 2026-12-12 (HANDOFF, "Backbone stays off"), the global switch made piaa_power clearly better, bms_supply
+and pmod_hv worse and tally_power and uno_r4_power mixed. So the question is per rail: which backbone is worth a wire.
+
+### Phase 1: the rails the backbone code selects today
+
+`supply_backbones` (`ladder_plan.py`) picks them; with `KICAD_AI_SUPPLY_BACKBONE=1` the plan is then laid out again
+(`hang_from_backbones`). Measured on the plans the sandbox makes (corpus geometry, `back_runs` applied, rules 1 to 4 at
+their defaults). "Line parts" are the chain parts of the plan's lines (`ladder_lines.plan_lines`) with a pin on the
+rail; "span" is their index range on that line; "neighbours" says whether two of them stand next to each other (the
+row is the wire between them); "hung" counts two-pin parts off the line hung on the rail's wire. "Human" is what the
+person drew for the same net (wire groups among its pins, read from the corpus sheet).
+
+| sheet (verdict on) | rail (pins) | line parts, span | neighbours | hung on it | other pins | human | test |
+|---|---|---|---|---|---|---|---|
+| piaa_power (better) | +5V (7) | U9, U10 at 3..4 of J8-D14-F7-U9-U10 | yes | D16, C16, D17, R32 (4) | L1 (far pin of a hang on another wire) | 1 wire, 1 symbol | **wire** (clause 1) |
+| | +24V (2) | J8, D14 at 0..1 | yes | none | none | 1 wire, 1 symbol | **wire** (clause 2) |
+| | +3V3 (2) | U10 at 4 (the line's end) | no | C17 (1), hung from U10 | none | 1 wire | **wire** (clause 2) |
+| bms_supply (worse) | +3V3 (4) | L2 at 2 (the line's end) | no | C17, C18, R28 (3; R28 stood upright there by rule 2) | none | 1 wire, 1 symbol + PWR_FLAG | symbols |
+| pmod_hv (worse) | +5V (3) | J7, L1 at 0..1 | yes | C10 (1) | none | C10+L1 wired, J7 its own symbol | symbols |
+| tally_power (mixed) | +3V3 (4) | U6, a group on its own | no | C24 (1) + TP15 (one-pin tap) | R24 (hung from D4) | 1 wire, 1 symbol | symbols |
+| uno_r4_power (mixed) | +5V (4) | R36, U5 at 3..4 | yes | D2 (1) + TP16 (tap) | none | D2+R36+TP16 wired, U5 its own symbol | symbols |
+| | +3.3V (2) | U5 at 4 (the line's end) | no | TP17 (one-pin tap) | none | 1 wire | symbols |
+
+No backbone net is a `back_runs` net (pmod's label nets are +HV and -HV, which are not chain rails), so that candidate
+separates nothing. The candidates checked:
+
+- "the line runs along it" alone: keeps piaa +5V and +24V, but also pmod +5V and uno +5V (worse / mixed).
+- "at least two two-pin parts hung on it" alone: keeps piaa +5V, but also bms +3V3 (worse).
+- "not when rule 2 stands a part on it": drops bms +3V3 only; pmod, tally and uno stay.
+- **"the line runs along it and at least two two-pin parts hang on it"** keeps piaa +5V alone: it separates the rails
+  of the better sheet from those of the worse and mixed ones. bms +3V3 fails because only L2 of the line is on it (the
+  rail ends the line; rule 2 took R28 off the row), pmod +5V and uno +5V because one part hangs on them.
+- Attempt 1 was that test alone. piaa then had +24V and +3V3 as symbols: one row and the +5V wire as with the switch on,
+  but 177.8/7/0 (switch off 174.0/8/1, on 174.0/5/0) and C17, hung on +3V3 with a symbol at each pin, stood beside the
+  input connector 110 mm from its regulator. Attempt 2 added "a two-pin rail: a line part and a two-pin part hung on it
+  from that part" (163.8/5/1: C17 at U10, but +24V's connector crossing came back). Attempt 3, as built, also takes a
+  two-pin rail between line neighbours: a point-to-point supply between parts that stand next to each other is one short
+  wire.
+
+**Where the person disagrees:** the person draws every one of these eight rails as a wire (pmod +5V and uno +5V with
+one pin split off to its own symbol). The test keeps three. The five it drops are the ones where the engine's backbone,
+as the solver places it today, made the sheet worse or no better (bms: the output folds under the inductor; pmod: a
+crossing more; tally and uno: longer, crowded ends). So the test says where the backbone helps the engine now, not
+where a person uses a wire.
+
+### The test
+
+`ladder_lines.rail_backbones` (`backend/schematic/ladder_lines.py`, about line 688), switch `KICAD_AI_BACKBONE_RAILS=1`
+(off by default; it implies the backbone machinery, `KICAD_AI_SUPPLY_BACKBONE` need not be set; with both set the
+filter applies). A backbone found by `supply_backbones` stays when (1) two parts next to each other on one line of the
+plan both have a pin on it and at least `BACKBONE_RAIL_HANGS` (2) two-pin parts off the line hang on its wire, or (2)
+it has exactly two pins, on two parts next to each other in the plan: line neighbours, or a line part and a two-pin part
+hung on the rail from it. Every other backbone keeps a symbol on every pin. `ladder_lines.plan_rail_backbones` is
+`plan_and_layout(..., backbones=True)` with the filter at both of its steps (the first plan and the plan after
+`hang_from_backbones`); when nothing is kept it returns the switch-off plan itself. The sandbox chooses the planner in
+`sbx/ladder.plan_and_layout`. The filter lives in `ladder_lines.py`, not `ladder_plan.py`, because `ladder_plan.py`'s
+source is part of the solver cache key: neither that file nor `ladder_solve.py` changed, so every sheet with no kept
+backbone gives the very plan, cache key and placement of the switch off.
+
+### Result
+
+Gate with `KICAD_AI_BACKBONE_RAILS=1`, all 14 sheets (exit 0, 13 built, bitaxe the known failure): only piaa_power
+changes, to exactly the unfiltered switch-on sheet (its plan is the same: all three of its backbones pass, solve cached):
+174.0/8/1 to 174.0/5/0, throughs 1 to 1, body 141 x 21 to 150 x 24 mm, power symbols 27 to 19. bms_supply, pmod_hv,
+tally_power and uno_r4_power come out identical to the switch off (same `placement.json`, same schematic up to uuids
+and line order; cache hits), as do the other eight. The no-switch gate matches `expected.json` (exit 0).
+
+What got worse: nothing against the switch off on the 14 sheets. Against the unfiltered switch, tally_power loses its
+flatter body (86 to 70 mm tall with the switch on) and uno_r4_power its one-wire output rail. On piaa the "Ldo" caption
+stands over the power LED and D14's reference stands apart from its value (as with the switch on). The test's margin is
+thin: pmod +5V and uno +5V fail clause 1 by one hung part; a sheet with two capacitors on such a rail would pass. The
+fixture plan of bms_supply predates rule 2 (R28 on the row), so on the fixture the test keeps bms +3V3: with
+`KICAD_AI_FLAT_RETURNS=0` bms would get its backbone back.
